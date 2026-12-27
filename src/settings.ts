@@ -32,6 +32,8 @@ export interface BlockPluginSettings {
     timeFormat: string;
     /** Hide markdown syntax markers on the active line too, killing reflow. */
     hideSyntaxMarkers: boolean;
+    /** Hide ``` markers and show a language picker on code blocks. */
+    codeBlocks: boolean;
     /** Expand a multi-block drag selection to whole blocks, as Notion does. */
     snapSelectionToBlocks: boolean;
     /** Cmd+A escalation and Backspace-at-block-start. */
@@ -85,6 +87,7 @@ export const DEFAULT_SETTINGS: BlockPluginSettings = {
     // OFF by default: it changes editing behaviour, not just appearance.
     // With it on, `**` cannot be clicked between or hand-edited.
     hideSyntaxMarkers: false,
+    codeBlocks: true,
     // OFF by default: it changes what Backspace and typing replace, so it is
     // behaviour rather than appearance. The blue overlay is on regardless.
     snapSelectionToBlocks: false,
@@ -238,6 +241,19 @@ export class BlockPluginSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.hideSyntaxMarkers)
                 .onChange(async (value) => {
                     this.plugin.settings.hideSyntaxMarkers = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Notion-style code blocks')
+            .setDesc(
+                'Keep the ``` markers hidden while you edit a code block, and pick its language from a menu. '
+                + 'Live Preview only: switch to source mode to edit the markers by hand.'
+            )
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.codeBlocks)
+                .onChange(async (value) => {
+                    this.plugin.settings.codeBlocks = value;
                     await this.plugin.saveSettings();
                 }));
 

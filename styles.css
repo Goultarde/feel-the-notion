@@ -572,3 +572,68 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
 .block-drag-ghost-lines * {
     pointer-events: none;
 }
+
+/* ── Code block toolbar ─────────────────────────────────────────────────── */
+
+/* Obsidian's own label, which the toolbar replaces. */
+.cm-line:has(> .ftn-code-toolbar) > .code-block-flair {
+    display: none;
+}
+
+.cm-line:has(> .ftn-code-toolbar) {
+    position: relative;
+}
+
+.ftn-code-toolbar {
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 6px;
+    z-index: 1;
+    display: flex;
+    gap: 2px;
+    font-family: var(--font-interface);
+    user-select: none;
+}
+
+.ftn-code-toolbar .ftn-code-button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.ftn-code-toolbar .ftn-code-button:hover,
+.ftn-code-toolbar .ftn-code-button:focus-visible {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.ftn-code-icon {
+    display: flex;
+}
+
+.ftn-code-icon svg {
+    width: 14px;
+    height: 14px;
+}
+
+.ftn-code-picker {
+    gap: 6px;
+}
+
+.ftn-code-picker input {
+    flex: none;
+    width: 100%;
+}
+
+.ftn-code-picker .wk-nb-action-menu-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+}

@@ -41,6 +41,7 @@ await esbuild.build({
 		"src/slashTrigger.ts",
 		"src/attachmentLink.ts",
 		"src/codeFence.ts",
+		"src/codeBlock.ts",
 		"src/blankLine.ts",
 		"src/bulletDepth.ts",
 		"src/whatsNew.ts",

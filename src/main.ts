@@ -4,6 +4,7 @@ import { BlockPluginSettings, DEFAULT_SETTINGS, BlockPluginSettingTab } from './
 import { blockHandlesExtension } from './blockHandles';
 import { hideSyntaxExtension } from './hideSyntax';
 import { blockSelectionExtension } from './blockSelection';
+import { codeBlockExtension } from './codeBlockToolbar';
 import { blockKeymapExtension } from './blockKeymap';
 import { slashMenuExtension } from './slashMenu';
 import { blockFoldExtension } from './blockFold';
@@ -25,6 +26,8 @@ export default class NotionBlock extends Plugin {
             blockHandlesExtension(this),
             hideSyntaxExtension(this),
             blockSelectionExtension(this),
+            // Before the block keys, which would merge text into a hidden marker.
+            codeBlockExtension(this),
             blockKeymapExtension(this),
             slashMenuExtension(this),
             blockFoldExtension(),
