@@ -8,6 +8,7 @@ import NotionBlock from "./main";
 import { closeNotionBlockActionMenus, showNotionBlockActionMenu } from "./notionActionMenu";
 import { closeNotionBlockInsertMenus, showNotionBlockInsertMenu } from "./notionInsertMenu";
 import { DragManager } from "./dragDrop";
+import { resolveClickRange } from "./dragRange";
 import { FrameScheduler } from "./frameScheduler";
 import { t } from "./locale/helpers";
 import { handleOffsetX, isInsideHandleZone, lineOffsetInScroller } from "./handleZone";
@@ -318,13 +319,15 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
             pressedLine = null;
             if (!isDragging && line !== null) {
                 const rect = this.dragButton!.getBoundingClientRect();
+                const block = resolveClickRange(view.state.doc, line, plugin.settings.dragGranularity, view.state.selection);
+                view.dispatch({ selection: { anchor: block.from, head: block.to }, userEvent: "select.block" });
                 closeNotionBlockInsertMenus();
                 showNotionBlockActionMenu(
                     plugin,
                     view,
                     line,
                     { x: rect.left, y: rect.bottom },
-                    { avoid: { top: rect.top, bottom: rect.bottom } }
+                    { avoid: { top: rect.top, bottom: rect.bottom }, block }
                 );
             }
         };

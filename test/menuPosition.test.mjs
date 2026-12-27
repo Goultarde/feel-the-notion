@@ -9,7 +9,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { placeMenu, placeSubmenu } from "./.build/menuPosition.js";
+import { placeBlockMenu, placeMenu, placeSubmenu } from "./.build/menuPosition.js";
 
 const VIEWPORT = { viewportWidth: 1400, viewportHeight: 900 };
 
@@ -167,4 +167,36 @@ test("a submenu is lifted when it would run off the bottom", () => {
 		...VIEWPORT,
 	});
 	assert.equal(out.top, 900 - 300 - 8);
+});
+
+// ── block menu ─────────────────────────────────────────────────────────────
+
+/** A block whose handle sits at `handleX`, level with the block's first line. */
+function atBlock(handleX, blockTop, blockBottom) {
+	return placeBlockMenu({
+		anchorX: handleX,
+		anchorY: blockTop + 20,
+		avoidTop: blockTop,
+		blockTop,
+		blockBottom,
+		menuWidth: 236,
+		menuHeight: 300,
+		...VIEWPORT,
+	});
+}
+
+test("a block menu opens left of the handle when there is room", () => {
+	assert.deepEqual(atBlock(400, 100, 200), { top: 100, left: 400 - 6 - 236, maxHeight: 300 });
+	assert.equal(atBlock(400, 850, 880).top, 900 - 8 - 300, "lifted to stay on screen");
+});
+
+test("a block menu with no room on the left never covers the block", () => {
+	for (let top = 0; top <= 700; top += 20) {
+		const out = atBlock(50, top, top + 180);
+		assert.ok(out.top >= top + 180 || out.top + out.maxHeight <= top, `block at ${top} is covered`);
+	}
+});
+
+test("a block filling the window falls back to avoiding the handle", () => {
+	assert.equal(atBlock(50, 20, 890).top, 40);
 });

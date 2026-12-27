@@ -81,6 +81,16 @@
     color: var(--text-normal);
 }
 
+/* The block an open action menu acts on. */
+.wk-nb-block-highlight {
+    position: absolute;
+    z-index: 5;
+    border-radius: 4px;
+    background-color: var(--interactive-accent);
+    opacity: 0.2;
+    pointer-events: none;
+}
+
 .wk-nb-action-submenu {
     width: 204px;
 }
@@ -317,7 +327,8 @@ body.is-dragging-block * {
    wrong line; see the header comment in the vault's notion.css snippet.
 */
 
-.ftn-block-selected {
+/* Must outrank Obsidian's `.cm-s-obsidian div.HyperMD-codeblock-bg`. */
+.cm-s-obsidian div.ftn-block-selected.ftn-block-selected {
     background-color: hsla(var(--color-accent-hsl), 0.18);
     border-radius: 3px;
 }

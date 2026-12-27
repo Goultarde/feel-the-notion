@@ -223,6 +223,27 @@ export function resolveDragRange(
 	return toRange(doc, lineNo, lineNo, false);
 }
 
+/**
+ * What a click on the handle selects. Same as a drag, except that tables and
+ * quotes/callouts render as one block, so a click takes all their lines.
+ */
+export function resolveClickRange(
+	doc: Text,
+	lineNo: number,
+	granularity: DragGranularity,
+	selection?: EditorSelection
+): DragRange {
+	const range = resolveDragRange(doc, lineNo, granularity, selection);
+	const marker = doc.line(lineNo).text.trim()[0];
+	if (range.isFence || range.fromSelection || (marker !== ">" && marker !== "|")) return range;
+
+	let first = lineNo;
+	let last = lineNo;
+	while (first > 1 && doc.line(first - 1).text.trim()[0] === marker) first--;
+	while (last < doc.lines && doc.line(last + 1).text.trim()[0] === marker) last++;
+	return toRange(doc, first, last, false);
+}
+
 /** A list item or task, as opposed to prose or a heading. */
 export function isListItem(text: string): boolean {
 	return /^[ \t]*([-*+]|\d+[.)])[ \t]/.test(text);

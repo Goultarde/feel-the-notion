@@ -71,6 +71,31 @@ export function placeMenu(input: MenuPlacementInput): MenuPlacement {
 	return { top, left, maxHeight };
 }
 
+export interface BlockMenuPlacementInput extends MenuPlacementInput {
+	blockTop: number;
+	blockBottom: number;
+}
+
+/**
+ * Places the block menu clear of the block it acts on: left of the handle like
+ * Notion, else under or above the block. A block that fills the window leaves
+ * no such spot, so the menu then only avoids the handle.
+ */
+export function placeBlockMenu(input: BlockMenuPlacementInput): MenuPlacement {
+	const left = input.anchorX - GAP - input.menuWidth;
+	if (left >= PADDING) {
+		const maxHeight = Math.min(MAX_HEIGHT, input.viewportHeight - 2 * PADDING);
+		const lowestTop = input.viewportHeight - PADDING - Math.min(input.menuHeight, maxHeight);
+		return { top: Math.max(PADDING, Math.min(input.avoidTop, lowestTop)), left, maxHeight };
+	}
+
+	const anchorY = input.blockBottom + GAP;
+	const spaceBelow = input.viewportHeight - PADDING - anchorY;
+	const spaceAbove = input.blockTop - GAP - PADDING;
+	if (Math.max(spaceBelow, spaceAbove) < MIN_HEIGHT) return placeMenu(input);
+	return placeMenu({ ...input, anchorY, avoidTop: input.blockTop });
+}
+
 export interface SubmenuPlacementInput {
 	parentLeft: number;
 	parentRight: number;

@@ -40,8 +40,9 @@ const blockSelected = Decoration.line({ class: "ftn-block-selected" });
  * Line numbers that should render as fully selected blocks: every line touched
  * by a selection range that crosses a line boundary.
  *
- * Single-line selections return nothing — inside one block the native ragged
- * highlight is correct, and that is what Notion does too.
+ * Partial single-line selections return nothing: inside one block the native
+ * ragged highlight is correct, and that is what Notion does too. A line
+ * selected end to end counts as a block, which is what a handle click selects.
  *
  * Pure, so it is testable without a DOM. See test/blockSelection.test.mjs.
  */
@@ -52,7 +53,8 @@ export function selectedLines(doc: Text, ranges: readonly SelectionRange[]): num
 		if (range.empty) continue;
 		const first = doc.lineAt(range.from).number;
 		const last = doc.lineAt(range.to).number;
-		if (first === last) continue; // within one block — leave it to CodeMirror
+		// Partly selected, within one block: leave it to CodeMirror.
+		if (first === last && (range.from !== doc.line(first).from || range.to !== doc.line(first).to)) continue;
 		for (let n = first; n <= last; n++) lines.add(n);
 	}
 

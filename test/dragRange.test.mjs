@@ -13,6 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState, EditorSelection } from "@codemirror/state";
 import {
+	resolveClickRange,
 	resolveDragRange,
 	reindentBlock,
 	indentWidth,
@@ -536,4 +537,24 @@ test("the drop parent skips every listed span", () => {
 test("a single span still works as skip", () => {
 	const d = listDoc(["- a", "- b", "- c"]);
 	assert.deepEqual(allowedIndents(d, 3, 4, { firstLine: 2, lastLine: 2 }), [0, 4]);
+});
+
+// ── click on the handle ────────────────────────────────────────────────────
+
+test("a click takes a whole table or callout, from any line", () => {
+	for (const block of [["| A |", "|---|", "| 1 |"], ["> [!note] T", ">", "> end"]]) {
+		const d = listDoc(["x", "", ...block, "", "y"]);
+		for (const line of [3, 4, 5]) {
+			assert.equal(textOf(d, resolveClickRange(d, line, "paragraph")), block.join("\n"), `from line ${line}`);
+		}
+	}
+});
+
+test("a click takes what a drag takes everywhere else", () => {
+	const d = doc();
+	for (let line = 1; line <= d.lines; line++) {
+		assert.deepEqual(resolveClickRange(d, line, "paragraph"), resolveDragRange(d, line, "paragraph"));
+	}
+	const fence = listDoc(["```", "| not a table", "```", "> quote"]);
+	assert.deepEqual(resolveClickRange(fence, 2, "paragraph"), resolveDragRange(fence, 2, "paragraph"));
 });

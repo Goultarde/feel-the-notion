@@ -29,6 +29,13 @@ test("a selection inside one block highlights nothing", () => {
 	assert.deepEqual(selectedLines(doc, [range(2, 7)]), []);
 });
 
+test("a line selected end to end highlights as a block", () => {
+	const doc = docOf();
+	const line = doc.line(2);
+	assert.deepEqual(selectedLines(doc, [range(line.from, line.to)]), [2]);
+	assert.deepEqual(selectedLines(doc, [range(line.from, line.to - 1)]), []);
+});
+
 test("a selection crossing one boundary highlights both blocks", () => {
 	const doc = docOf();
 	const from = doc.line(1).from + 3;

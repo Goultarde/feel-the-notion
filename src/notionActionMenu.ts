@@ -3,9 +3,10 @@ import { Notice, setIcon } from "obsidian";
 import { EditorView } from "@codemirror/view";
 import NotionBlock from "./main";
 import { transformLine } from "./blockTransform";
-import { placeMenu, placeSubmenu } from "./menuPosition";
+import { placeBlockMenu, placeMenu, placeSubmenu } from "./menuPosition";
 import { planColorWrap } from "./colorWrap";
 import { findFenceSpans } from "./codeFence";
+import type { DragRange } from "./dragRange";
 import { t } from "./locale/helpers";
 
 export interface ActionMenuOptions {
@@ -15,6 +16,8 @@ export interface ActionMenuOptions {
      * one up over its own anchor.
      */
     avoid?: { top: number; bottom: number };
+    /** The block the menu was opened on: highlighted, kept uncovered, and what Delete removes. */
+    block?: DragRange;
 }
 
 type MenuPage = "color" | "callout";
@@ -148,6 +151,7 @@ class NotionBlockActionMenu {
     private rootEl: HTMLElement | null = null;
     private submenuEl: HTMLElement | null = null;
     private listEl: HTMLElement | null = null;
+    private highlightEl: HTMLElement | null = null;
     private activeIndex = 0;
     private visibleItems: ActionItem[] = [];
     private readonly handlePointerDown = (event: PointerEvent): void => this.onPointerDown(event);
@@ -170,6 +174,7 @@ class NotionBlockActionMenu {
     }
 
     open(): void {
+        this.highlightBlock();
         this.rootEl = this.ownerDocument.body.createDiv({ cls: "wk-nb-action-menu" });
         this.rootEl.setAttribute("role", "menu");
         this.rootEl.tabIndex = -1;
@@ -190,7 +195,36 @@ class NotionBlockActionMenu {
         this.closeFloatingSubmenu();
         this.rootEl?.remove();
         this.rootEl = null;
+        this.highlightEl?.remove();
+        this.highlightEl = null;
         OPEN_MENUS.delete(this);
+    }
+
+    /** An overlay, because line decorations do not reach tables and callouts, which render as widgets. */
+    private highlightBlock(): void {
+        const block = this.options.block;
+        if (!block) return;
+        const el = this.view.scrollDOM.createDiv({ cls: "wk-nb-block-highlight" });
+        this.highlightEl = el;
+        this.view.requestMeasure({
+            read: (view) => {
+                const scroller = view.scrollDOM.getBoundingClientRect();
+                const content = view.contentDOM.getBoundingClientRect();
+                const top = view.lineBlockAt(block.from).top;
+                return {
+                    top: view.documentTop + top - scroller.top + view.scrollDOM.scrollTop,
+                    left: content.left - scroller.left + view.scrollDOM.scrollLeft,
+                    width: content.width,
+                    height: view.lineBlockAt(block.to).bottom - top,
+                };
+            },
+            write: (box) => el.setCssStyles({
+                top: `${box.top}px`,
+                left: `${box.left}px`,
+                width: `${box.width}px`,
+                height: `${box.height}px`,
+            }),
+        });
     }
 
     private renderList(): void {
@@ -398,6 +432,13 @@ class NotionBlockActionMenu {
         if (event.key === "Escape") {
             event.preventDefault();
             this.close();
+            this.view.focus();
+            return;
+        }
+        if (event.key === "Delete" || event.key === "Backspace") {
+            event.preventDefault();
+            this.deleteLine();
+            this.close();
             return;
         }
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -438,7 +479,7 @@ class NotionBlockActionMenu {
         // opened on removed the ``` and left the code behind as prose, with
         // the other marker still in the note — the block's format deleted and
         // its content kept, which is the opposite of what Delete means.
-        const span = findFenceSpans(doc).get(this.lineNo);
+        const span = this.options.block ?? findFenceSpans(doc).get(this.lineNo);
         const first = doc.line(span?.firstLine ?? this.lineNo);
         const last = doc.line(span?.lastLine ?? this.lineNo);
 
@@ -451,6 +492,7 @@ class NotionBlockActionMenu {
             scrollIntoView: true,
             userEvent: "delete.block"
         });
+        this.view.focus();
     }
 
     private async copyBlockLink(): Promise<void> {
@@ -516,7 +558,8 @@ class NotionBlockActionMenu {
         this.rootEl.setCssStyles({ maxHeight: "" });
         const rect = this.rootEl.getBoundingClientRect();
 
-        const placement = placeMenu({
+        const block = this.options.block;
+        const input = {
             anchorX: this.pos.x,
             anchorY: this.pos.y,
             avoidTop: this.options.avoid?.top ?? this.pos.y,
@@ -524,7 +567,14 @@ class NotionBlockActionMenu {
             menuHeight: rect.height,
             viewportWidth: this.ownerWindow.innerWidth,
             viewportHeight: this.ownerWindow.innerHeight,
-        });
+        };
+        const placement = block
+            ? placeBlockMenu({
+                ...input,
+                blockTop: this.view.documentTop + this.view.lineBlockAt(block.from).top,
+                blockBottom: this.view.documentTop + this.view.lineBlockAt(block.to).bottom,
+            })
+            : placeMenu(input);
 
         this.rootEl.setCssStyles({
             maxHeight: `${placement.maxHeight}px`,
