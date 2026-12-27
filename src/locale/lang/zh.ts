@@ -48,6 +48,7 @@ const zh: LocaleType = {
     "menu.h3": "标题 3",
     "menu.h4": "标题 4",
     "menu.h5": "标题 5",
+    "menu.h6": "标题 6",
     "menu.todo": "待办列表",
     "menu.bullet": "无序列表",
     "menu.numbered": "有序列表",

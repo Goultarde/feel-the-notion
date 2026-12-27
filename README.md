@@ -15,6 +15,7 @@ Notion-like block editing for Obsidian's Live Preview.
 - **Insert menu** — type `/` on an empty block or mid-line, or click the `+`.
 - **Hide syntax markers** — optional: stops text shifting sideways as the caret enters `**bold**`.
 - **Notion-style code blocks**: the ``` markers stay hidden while you edit, with a searchable language picker and a copy button in the corner. Live Preview only.
+- **Notion-style headings**: the `#` markers stay hidden while you edit, and an empty heading shows its level in grey. Live Preview only.
 - **Handle side** — the handle can sit on the left or the right of the text, and can be pinned so it never hides when the pointer moves away.
 - **Fold blocks** — a chevron on the handle folds a block to its first line, leaving an ellipsis you click to expand it again.
 - **Move blocks together** — selecting several blocks and dragging any one of their handles moves all of them together.

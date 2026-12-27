@@ -34,6 +34,8 @@ export interface BlockPluginSettings {
     hideSyntaxMarkers: boolean;
     /** Hide ``` markers and show a language picker on code blocks. */
     codeBlocks: boolean;
+    /** Hide # markers and show a placeholder in empty headings. */
+    headings: boolean;
     /** Expand a multi-block drag selection to whole blocks, as Notion does. */
     snapSelectionToBlocks: boolean;
     /** Cmd+A escalation and Backspace-at-block-start. */
@@ -88,6 +90,7 @@ export const DEFAULT_SETTINGS: BlockPluginSettings = {
     // With it on, `**` cannot be clicked between or hand-edited.
     hideSyntaxMarkers: false,
     codeBlocks: true,
+    headings: true,
     // OFF by default: it changes what Backspace and typing replace, so it is
     // behaviour rather than appearance. The blue overlay is on regardless.
     snapSelectionToBlocks: false,
@@ -254,6 +257,19 @@ export class BlockPluginSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.codeBlocks)
                 .onChange(async (value) => {
                     this.plugin.settings.codeBlocks = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Notion-style headings')
+            .setDesc(
+                'Keep the # markers hidden while you edit a heading, and show its level in grey while it is empty. '
+                + 'Backspace at the start of a heading turns it back into text. Live Preview only.'
+            )
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.headings)
+                .onChange(async (value) => {
+                    this.plugin.settings.headings = value;
                     await this.plugin.saveSettings();
                 }));
 

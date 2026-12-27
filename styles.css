@@ -637,3 +637,10 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
 .ftn-code-picker .wk-nb-action-menu-row {
     grid-template-columns: minmax(0, 1fr) auto;
 }
+
+/* ── Empty heading ──────────────────────────────────────────────────────── */
+
+.ftn-heading-placeholder {
+    color: var(--text-faint);
+    pointer-events: none;
+}

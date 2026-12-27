@@ -42,6 +42,7 @@ await esbuild.build({
 		"src/attachmentLink.ts",
 		"src/codeFence.ts",
 		"src/codeBlock.ts",
+		"src/heading.ts",
 		"src/blankLine.ts",
 		"src/bulletDepth.ts",
 		"src/whatsNew.ts",

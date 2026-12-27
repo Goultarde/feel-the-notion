@@ -46,6 +46,7 @@ const en = {
     "menu.h3": "Heading 3",
     "menu.h4": "Heading 4",
     "menu.h5": "Heading 5",
+    "menu.h6": "Heading 6",
     "menu.todo": "To-do list",
     "menu.bullet": "Bulleted list",
     "menu.numbered": "Numbered list",

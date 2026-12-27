@@ -48,6 +48,7 @@ const zhTw: LocaleType = {
     "menu.h3": "標題 3",
     "menu.h4": "標題 4",
     "menu.h5": "標題 5",
+    "menu.h6": "標題 6",
     "menu.todo": "待辦清單",
     "menu.bullet": "無序清單",
     "menu.numbered": "有序清單",
