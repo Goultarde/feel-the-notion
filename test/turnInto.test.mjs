@@ -93,3 +93,10 @@ test("a toggle takes the first line as title and nests the rest", () => {
 	assert.equal(turn("", "callout-toggle"), "> [!toggle]+ ");
 	assert.equal(turn("> [!toggle]- a\n> - b", "paragraph"), "a\n- b");
 });
+
+test("a toggle heading, from a heading and back", () => {
+	assert.equal(turn("## a", "callout-toggle-h2"), "> [!toggle-h2]+ a");
+	assert.equal(turn("> [!toggle]- a\n> b", "callout-toggle-h1"), "> [!toggle-h1]+ a\n> b");
+	assert.equal(turn("> [!toggle-h2]+ a\n> b", "h2"), "## a\nb");
+	assert.equal(blockType(docOf("> [!toggle-h3]- a"), 1), "callout-toggle-h3");
+});

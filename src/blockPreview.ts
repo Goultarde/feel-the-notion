@@ -2,6 +2,7 @@ import { Component, MarkdownRenderer } from "obsidian";
 import { t } from "./locale/helpers";
 import type NotionBlock from "./main";
 import { placeSubmenu } from "./menuPosition";
+import { isToggle } from "./turnInto";
 
 /** Notion's card beside a block type: an example of it, and what it is for. */
 
@@ -38,9 +39,10 @@ export class BlockPreview {
 	/** Shows the card for `id` beside a menu, level with the hovered row, or hides it when there is none. */
 	show(id: string, row: HTMLElement, menu: HTMLElement): void {
 		this.hide();
-		const type = id === "callout-toggle" ? "toggle" : id.startsWith("callout-") ? "callout" : id;
+		const name = id.replace(/^callout-/, "");
+		const type = isToggle(name) ? "toggle" : name !== id ? "callout" : id;
 		if (!(type in SAMPLES)) return;
-		const sample = type !== "callout" || id === type ? SAMPLES[type] : SAMPLES.callout.replace("note", id.slice("callout-".length));
+		const sample = type === "toggle" ? SAMPLES.toggle.replace("toggle", name) : type === id ? SAMPLES[type] : SAMPLES.callout.replace("note", id.slice("callout-".length));
 
 		const el = (this.el = row.ownerDocument.body.createDiv({ cls: "ftn-block-preview" }));
 		if (sample) {

@@ -93,6 +93,10 @@ export const BUILTIN_ITEMS: readonly RegistryItem[] = [
 	{ id: "divider", sectionKey: "insert", labelKey: "menu.divider", icon: "minus", hint: "---", keywords: ["hr", "---", "rule", "separator", "line", "break"] },
 	{ id: "toc", sectionKey: "insert", labelKey: "menu.toc", icon: "list-ordered", keywords: ["toc", "contents", "outline", "headings", "index"] },
 	{ id: "callout", sectionKey: "insert", labelKey: "menu.callout", icon: "pencil", keywords: ["admonition"] },
+	{ id: "toggle-h1", sectionKey: "insert", labelKey: "menu.toggleH1", icon: "heading-1", keywords: ["title", "collapse", "fold", "titre dépliant", "titre depliant"] },
+	{ id: "toggle-h2", sectionKey: "insert", labelKey: "menu.toggleH2", icon: "heading-2", keywords: ["title", "collapse", "fold", "titre dépliant", "titre depliant"] },
+	{ id: "toggle-h3", sectionKey: "insert", labelKey: "menu.toggleH3", icon: "heading-3", keywords: ["title", "collapse", "fold", "titre dépliant", "titre depliant"] },
+	{ id: "toggle-h4", sectionKey: "insert", labelKey: "menu.toggleH4", icon: "heading-4", keywords: ["title", "collapse", "fold", "titre dépliant", "titre depliant"] },
 
 	{ id: "page", sectionKey: "inline", labelKey: "menu.page", icon: "file-plus", keywords: ["note", "subpage", "new"] },
 	{ id: "link", sectionKey: "inline", labelKey: "menu.link", icon: "link", keywords: ["wikilink", "[["] },

@@ -3,7 +3,7 @@ import type { MarkerEdit } from "./codeBlock";
 import { findFencedLines } from "./codeFence";
 import { markedRun } from "./dragRange";
 import { findMarkerRanges } from "./markerRanges";
-import { turnInto } from "./turnInto";
+import { isToggle, turnInto } from "./turnInto";
 
 /**
  * The rules behind quotes and callouts that keep their look while edited.
@@ -48,7 +48,7 @@ export function quoteAt(doc: Text, lineNo: number): QuoteBlock | null {
 
 /** Whether it can be folded. A toggle always can, its sign lost or not. */
 export function isFoldable(block: QuoteBlock): boolean {
-	return block.fold !== "" || block.callout === "toggle";
+	return block.fold !== "" || isToggle(block.callout);
 }
 
 /** Folds or unfolds a callout by changing its sign, so that the note remembers it. */

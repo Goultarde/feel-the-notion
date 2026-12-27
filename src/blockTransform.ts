@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { moment, Notice } from "obsidian";
 import NotionBlock from "./main";
 import { DragRange, indentString } from "./dragRange";
-import { pageParts, TOGGLE } from "./turnInto";
+import { isToggle, pageParts, toggleHeader } from "./turnInto";
 import { t } from "./locale/helpers";
 import { InsertChange, planInsert } from "./insertPlan";
 import { toMarkdownLink } from "./attachmentLink";
@@ -366,6 +366,8 @@ export function insertBlock(
         const type = targetType.replace("callout-", "");
         insertText = `> [!${type}]\n> `;
         cursorOffset = insertText.length;
+    } else if (isToggle(targetType)) {
+        insertText = toggleHeader(targetType);
     } else {
         switch (targetType) {
             case "h1": insertText = "# "; break;
@@ -374,7 +376,6 @@ export function insertBlock(
             case "h4": insertText = "#### "; break;
             case "h5": insertText = "##### "; break;
             case "todo": insertText = "- [ ] "; break;
-            case "toggle": insertText = TOGGLE; break;
             case "bullet": insertText = "- "; break;
             case "numbered": insertText = "1. "; break;
             case "blockquote": insertText = "> "; break;
@@ -444,7 +445,7 @@ export function insertBlock(
     // happen here, where the full document is available.
     // A toggle written right under a quote would become part of it.
     const isQuote = (n: number) => n > 0 && /^\s*>/.test(view.state.doc.line(n).text);
-    const needsBlankLine = targetType === "table" || (targetType === "toggle" && (isQuote(lineNo) || isQuote(lineNo - 1)));
+    const needsBlankLine = targetType === "table" || (isToggle(targetType) && (isQuote(lineNo) || isQuote(lineNo - 1)));
     const previousLineHasContent = needsBlankLine && lineNo > 1 && view.state.doc.line(lineNo - 1).text.trim().length > 0;
 
     const plan = planInsert({

@@ -19,7 +19,7 @@ Notion-like block editing for Obsidian's Live Preview.
 - **Notion-style headings**: the `#` markers stay hidden while you edit, and an empty heading shows its level in grey. Live Preview only.
 - **Notion's block menu**: searchable, with Turn into, Color, Duplicate, Move to another note, Copy link and Delete, plus Copy code and Language on a code block. Its shortcuts work while it is open.
 - **Suggestions, previews and hints**: the insert menu starts with the blocks you used last, a card shows what each block looks like, and an empty block says what it is for.
-- **Toggle lists**: a title with an arrow that hides or shows what is under it. In the file it is a callout, `> [!toggle]+ Title`, and the arrow changes the `+` or `-`, so a note opens as you left it. The same goes for any callout that folds.
+- **Toggle lists and toggle headings**: a title with an arrow that hides or shows what is under it. In the file it is a callout, `> [!toggle]+ Title` (`toggle-h1` to `toggle-h4` for a heading, which the outline does not list), and the arrow changes the `+` or `-`, so a note opens as you left it. The same goes for any callout that folds.
 - **Notion-style quotes and callouts**: they keep their look while you edit them, and have one handle each. Live Preview only.
 - **Handle side** — the handle can sit on the left or the right of the text, and can be pinned so it never hides when the pointer moves away.
 - **Fold blocks** — a chevron on the handle folds a block to its first line, leaving an ellipsis you click to expand it again.

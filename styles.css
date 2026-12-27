@@ -717,6 +717,9 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
     border-start-end-radius: var(--ftn-callout-radius);
     color: var(--ftn-callout-title);
     font-weight: var(--ftn-callout-weight);
+    font-size: var(--ftn-callout-title-size);
+    font-family: var(--ftn-callout-title-font);
+    letter-spacing: var(--ftn-callout-title-spacing);
     line-height: var(--ftn-callout-title-height);
 }
 
@@ -767,6 +770,12 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
     cursor: pointer;
 }
 
+.ftn-callout-icon.ftn-fold-arrow {
+    align-items: center;
+    height: var(--ftn-callout-title-height);
+    vertical-align: top;
+}
+
 .ftn-callout-fold {
     display: inline-flex;
     margin-inline-start: 8px;
@@ -782,9 +791,9 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
     transform: rotate(-90deg);
 }
 
-/* ── Toggle list: a callout that folds, without its box ── */
+/* ── Toggle lists and headings: callouts that fold, without its box ── */
 
-.callout[data-callout="toggle"] {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) {
     --callout-icon: lucide-chevron-down;
     padding: 0;
     border: none;
@@ -793,31 +802,72 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
     mix-blend-mode: normal;
 }
 
-.callout[data-callout="toggle"] > .callout-title {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title {
+    align-items: center;
     padding: 2px 0;
     background: none;
     color: var(--text-normal);
 }
 
-.callout[data-callout="toggle"] > .callout-title > .callout-title-inner {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-title-inner {
     font-weight: var(--font-normal);
 }
 
 /* Its icon is the arrow already. */
-.callout[data-callout="toggle"] > .callout-title > .callout-fold {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-fold {
     display: none;
 }
 
-.callout[data-callout="toggle"] > .callout-title > .callout-icon {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-icon {
     cursor: pointer;
 }
 
-.callout[data-callout="toggle"] > .callout-title > .callout-icon .svg-icon {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-icon .svg-icon {
     color: var(--text-normal);
 }
 
-.callout[data-callout="toggle"].is-collapsed > .callout-title > .callout-icon svg {
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]).is-collapsed > .callout-title > .callout-icon svg {
     transform: rotate(-90deg);
+}
+
+.ftn-fold-arrow.ftn-callout-icon {
+    color: var(--text-normal);
+}
+
+.callout[data-callout="toggle-h1"] > .callout-title > .callout-title-inner {
+    color: var(--h1-color);
+    font-family: var(--h1-font);
+    font-size: var(--h1-size);
+    font-weight: var(--h1-weight);
+    letter-spacing: var(--h1-letter-spacing);
+    line-height: var(--h1-line-height);
+}
+
+.callout[data-callout="toggle-h2"] > .callout-title > .callout-title-inner {
+    color: var(--h2-color);
+    font-family: var(--h2-font);
+    font-size: var(--h2-size);
+    font-weight: var(--h2-weight);
+    letter-spacing: var(--h2-letter-spacing);
+    line-height: var(--h2-line-height);
+}
+
+.callout[data-callout="toggle-h3"] > .callout-title > .callout-title-inner {
+    color: var(--h3-color);
+    font-family: var(--h3-font);
+    font-size: var(--h3-size);
+    font-weight: var(--h3-weight);
+    letter-spacing: var(--h3-letter-spacing);
+    line-height: var(--h3-line-height);
+}
+
+.callout[data-callout="toggle-h4"] > .callout-title > .callout-title-inner {
+    color: var(--h4-color);
+    font-family: var(--h4-font);
+    font-size: var(--h4-size);
+    font-weight: var(--h4-weight);
+    letter-spacing: var(--h4-letter-spacing);
+    line-height: var(--h4-line-height);
 }
 
 /* ── Block menus: search, close row, info, preview ── */

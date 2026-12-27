@@ -8,7 +8,7 @@ import { CodeBlock, codeBlockAt, findLanguage, matchLanguages } from "./codeBloc
 import { copyCode, setCodeLanguage } from "./codeBlockToolbar";
 import { MoveBlockModal } from "./moveBlock";
 import { matchesQuery } from "./slashTrigger";
-import { blockType, commonType, turnInto } from "./turnInto";
+import { blockType, commonType, isToggle, turnInto } from "./turnInto";
 import { placeBlockMenu, placeMenu, placeSubmenu } from "./menuPosition";
 import { colorableLines, planColorWrap } from "./colorWrap";
 import { DragRange, resolveClickRange } from "./dragRange";
@@ -401,7 +401,7 @@ class NotionBlockActionMenu {
     private currentTypeLabel(): string {
         const type = this.currentType();
         if (type === "table") return t("menu.table");
-        if (type?.startsWith("callout-") && type !== "callout-toggle") return t("menu.callout");
+        if (type?.startsWith("callout-") && !isToggle(type.slice("callout-".length))) return t("menu.callout");
         return this.getTurnIntoItems().find((item) => item.id === type)?.label ?? "";
     }
 
@@ -421,6 +421,10 @@ class NotionBlockActionMenu {
             ["numbered", "menu.numbered", "list-ordered"],
             ["todo", "menu.todo", "check-square"],
             ["callout-toggle", "menu.toggle", "list-collapse"],
+            ["callout-toggle-h1", "menu.toggleH1", "heading-1"],
+            ["callout-toggle-h2", "menu.toggleH2", "heading-2"],
+            ["callout-toggle-h3", "menu.toggleH3", "heading-3"],
+            ["callout-toggle-h4", "menu.toggleH4", "heading-4"],
             ["code", "menu.code", "code"],
             ["blockquote", "menu.blockquote", "quote"],
             ["math", "menu.math", "sigma"],

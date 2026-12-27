@@ -17,7 +17,14 @@ const MARKER = /^(?:#{1,6}|[-*+] \[.\]|[-*+]|\d+[.)])(?:[ \t]+|$)/;
 const CALLOUT = /^\s*>\s*\[!([^\]|]+)[^\]]*\][+-]?[ \t]*/;
 
 /** Notion's toggle list: a callout that folds, which styles.css draws without its box. */
-export const TOGGLE = "> [!toggle]+ ";
+export function toggleHeader(type: string): string {
+	return `> [!${type}]+ `;
+}
+
+/** A callout type drawn as a toggle: "toggle", or "toggle-h1" to "toggle-h4" for toggle headings. */
+export function isToggle(type: string | null): boolean {
+	return type !== null && /^toggle(-h[1-4])?$/.test(type);
+}
 
 const PREFIX: Record<string, string> = {
 	paragraph: "",
@@ -124,7 +131,8 @@ export function turnInto(doc: Text, firstLine: number, lastLine: number, target:
 	const blocks = readBlocks(doc, firstLine, lastLine);
 
 	// Each block is a toggle of its own. A blank line keeps two from merging.
-	if (target === "callout-toggle") {
+	const callout = target.startsWith("callout-") ? target.slice("callout-".length) : null;
+	if (callout && isToggle(callout)) {
 		return blocks
 			.filter((block): block is Block => block !== null)
 			.map((block) => {
@@ -132,7 +140,7 @@ export function turnInto(doc: Text, firstLine: number, lastLine: number, target:
 				const lines = block.type === "table" ? ["", ...block.lines] : asText(block);
 				return wrap(lines, target).map((line) => block.indent + line).join("\n");
 			})
-			.join("\n\n") || TOGGLE;
+			.join("\n\n") || toggleHeader(callout);
 	}
 
 	// One container around everything that was selected.
@@ -184,12 +192,13 @@ function wrap(lines: string[], target: string): string[] {
 		const fence = lines.some((line) => /^\s*```/.test(line)) ? "~~~" : "```";
 		return [fence, ...lines, fence];
 	}
-	if (target === "callout-toggle") {
+	const type = target.slice("callout-".length);
+	if (target !== "blockquote" && isToggle(type)) {
 		const [title, ...rest] = lines;
-		return [TOGGLE + title, ...rest.map((line) => (line === "" ? ">" : `> ${line}`))];
+		return [toggleHeader(type) + title, ...rest.map((line) => (line === "" ? ">" : `> ${line}`))];
 	}
 	const quoted = lines.map((line) => (line === "" ? ">" : `> ${line}`));
-	return target === "blockquote" ? quoted : [`> [!${target.slice("callout-".length)}]`, ...quoted];
+	return target === "blockquote" ? quoted : [`> [!${type}]`, ...quoted];
 }
 
 /** What a block becomes as a page: its first line is the title, the rest the note. */

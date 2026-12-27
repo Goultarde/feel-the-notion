@@ -6,6 +6,7 @@ import { indentWidth } from "./dragRange";
 import { findMarkerRanges } from "./markerRanges";
 import { t } from "./locale/helpers";
 import { isFoldable, planFold, planQuoteBackspace, planQuoteJoin, positionAfter, QuoteBlock, quoteAt, readQuoteLine, skipQuoteMarker } from "./quote";
+import { isToggle } from "./turnInto";
 import type NotionBlock from "./main";
 
 /**
@@ -144,6 +145,9 @@ function measureCallout(view: EditorView, type: string): CalloutLook {
 		`--ftn-callout-radius: ${box.borderTopLeftRadius}`,
 		`--ftn-callout-title: ${getComputedStyle(name).color}`,
 		`--ftn-callout-weight: ${getComputedStyle(name).fontWeight}`,
+		`--ftn-callout-title-size: ${getComputedStyle(name).fontSize}`,
+		`--ftn-callout-title-font: ${getComputedStyle(name).fontFamily}`,
+		`--ftn-callout-title-spacing: ${getComputedStyle(name).letterSpacing}`,
 		...Object.entries(px).map(([key, value]) => `--ftn-callout-${key}: ${Math.max(0, value)}px`),
 	].join("; ");
 	probe.remove();
@@ -281,15 +285,15 @@ export function quoteExtension(plugin: NotionBlock): Extension {
 
 				if (isHeader) {
 					// A toggle is its arrow. Another callout has its icon first, and the arrow after the title.
-					const isToggle = type === "toggle";
-					const icon = isToggle ? new FoldWidget(isFolded, "ftn-callout-icon") : new IconWidget(look.icon);
+					const icon = isToggle(type) ? new FoldWidget(isFolded, "ftn-callout-icon") : new IconWidget(look.icon);
 					builder.add(line.from, start, Decoration.replace({ widget: icon }));
-					if (!isToggle && isFoldable(block)) {
+					if (!isToggle(type) && isFoldable(block)) {
 						arrow = Decoration.widget({ widget: new FoldWidget(isFolded, "ftn-callout-fold"), side: 2 });
 					}
 					if (start === line.to) {
 						// Untitled, a callout is titled after its type.
-						const name = type.charAt(0).toUpperCase() + type.slice(1);
+						const level = /^toggle-h(\d)$/.exec(type)?.[1];
+						const name = level ? t(`menu.toggleH${level}`) : type.charAt(0).toUpperCase() + type.slice(1);
 						const widget = new TextWidget(name, "ftn-heading-placeholder");
 						builder.add(start, start, Decoration.widget({ widget, side: 1 }));
 					}
@@ -323,9 +327,9 @@ export function quoteExtension(plugin: NotionBlock): Extension {
 		if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
 		// The arrow, and the title where that folds too, change the note so that
 		// it opens next time as it was left. A toggle's title is there to be edited.
-		const isToggle = callout.dataset.callout === "toggle";
+		const isArrowTitle = isToggle(callout.dataset.callout ?? null);
 		const isOuter = target.closest(".callout") === callout && !callout.parentElement?.closest(".callout");
-		const arrow = isToggle ? ".callout-icon, .callout-fold" : ".callout-fold, .is-collapsible > .callout-title";
+		const arrow = isArrowTitle ? ".callout-icon, .callout-fold" : ".callout-fold, .is-collapsible > .callout-title";
 		if (isOuter && target.closest(arrow) && !target.closest("a") && toggleFold(view, view.posAtDOM(callout))) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -334,7 +338,7 @@ export function quoteExtension(plugin: NotionBlock): Extension {
 
 		// Anything that has an action of its own keeps it.
 		if (target.closest("a, button, input, img, video, audio, iframe, summary, .callout .callout, .internal-embed")) return false;
-		if (!isToggle && target.closest(".is-collapsible > .callout-title")) return false;
+		if (!isArrowTitle && target.closest(".is-collapsible > .callout-title")) return false;
 		const doc = view.dom.ownerDocument;
 		if (doc.getSelection()?.isCollapsed === false) return false;
 
