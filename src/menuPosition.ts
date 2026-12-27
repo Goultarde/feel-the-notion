@@ -28,6 +28,8 @@ export interface MenuPlacementInput {
 	menuHeight: number;
 	viewportWidth: number;
 	viewportHeight: number;
+	/** Height cap, for a menu long enough to need more than the default. */
+	heightCap?: number;
 }
 
 export interface MenuPlacement {
@@ -54,7 +56,7 @@ export function placeMenu(input: MenuPlacementInput): MenuPlacement {
 	const placeBelow = input.menuHeight <= spaceBelow || spaceBelow >= spaceAbove;
 
 	const maxHeight = Math.min(
-		MAX_HEIGHT,
+		input.heightCap ?? MAX_HEIGHT,
 		Math.max(MIN_HEIGHT, placeBelow ? spaceBelow : spaceAbove)
 	);
 	const height = Math.min(input.menuHeight, maxHeight);
@@ -84,7 +86,7 @@ export interface BlockMenuPlacementInput extends MenuPlacementInput {
 export function placeBlockMenu(input: BlockMenuPlacementInput): MenuPlacement {
 	const left = input.anchorX - GAP - input.menuWidth;
 	if (left >= PADDING) {
-		const maxHeight = Math.min(MAX_HEIGHT, input.viewportHeight - 2 * PADDING);
+		const maxHeight = Math.min(input.heightCap ?? MAX_HEIGHT, input.viewportHeight - 2 * PADDING);
 		const lowestTop = input.viewportHeight - PADDING - Math.min(input.menuHeight, maxHeight);
 		return { top: Math.max(PADDING, Math.min(input.avoidTop, lowestTop)), left, maxHeight };
 	}

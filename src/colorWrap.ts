@@ -14,6 +14,9 @@
  * Pure. See test/colorWrap.test.mjs.
  */
 
+import { Text } from "@codemirror/state";
+import { findFenceSpans } from "./codeFence";
+
 export interface ColorPlan {
 	/** The line's replacement text. */
 	text: string;
@@ -27,13 +30,15 @@ export interface LineParts {
 	suffix: string;
 }
 
+/** Indent, quote marks, then a callout's type or the marker of a heading or list item. */
+const MARKERS = /^\s*(?:>\s*)*(?:\[![^\]]+\][+-]?\s*|#{1,6}\s+|[-*+]\s+\[.\]\s+|[-*+]\s+|\d+[.)]\s+)?/;
+
 /** Splits a line into its markdown marker, its text, and a trailing block id. */
 export function splitMarkdownLine(text: string): LineParts {
 	const blockIdMatch = text.match(/(\s\^[A-Za-z0-9-]+)$/);
 	const suffix = blockIdMatch?.[1] ?? "";
 	const body = suffix ? text.slice(0, -suffix.length) : text;
-	const prefixMatch = body.match(/^(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+|>\s+)/);
-	const prefix = prefixMatch?.[1] ?? "";
+	const prefix = body.trim() ? (MARKERS.exec(body)?.[0] ?? "") : "";
 	return {
 		prefix,
 		content: body.slice(prefix.length).trim(),
@@ -70,4 +75,24 @@ export function planColorWrap(lineText: string, tagName: string, style: string):
 		text: `${parts.prefix}${openTag}${content}</${tagName}>${parts.suffix}`,
 		caretOffset: parts.prefix.length + openTag.length + content.length,
 	};
+}
+
+/**
+ * The lines a colour can go on, out of several. Tags would break code, tables,
+ * maths, dividers and block ids, and there is nothing to colour on an empty one.
+ */
+export function colorableLines(doc: Text, firstLine: number, lastLine: number): number[] {
+	const fences = findFenceSpans(doc);
+	const lines: number[] = [];
+	let inMath = false;
+	for (let n = firstLine; n <= lastLine; n++) {
+		const { text } = doc.line(n);
+		const { content } = splitMarkdownLine(text);
+		const isMathFence = content.startsWith("$$");
+		if (isMathFence && !/^\$\$.+\$\$$/.test(content)) inMath = !inMath;
+		if (inMath || isMathFence || fences.has(n)) continue;
+		if (!content || /^(\||(-{3,}|\*{3,}|_{3,})$|\^[A-Za-z0-9-]+$)/.test(content)) continue;
+		lines.push(n);
+	}
+	return lines;
 }

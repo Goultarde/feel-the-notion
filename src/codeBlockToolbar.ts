@@ -10,6 +10,7 @@ import {
 } from "@codemirror/view";
 import { editorLivePreviewField, Notice, setIcon } from "obsidian";
 import {
+	CodeBlock,
 	codeBlockAt,
 	codeText,
 	findCodeBlocks,
@@ -60,10 +61,7 @@ class ToolbarWidget extends WidgetType {
 		setIcon(copy.createSpan({ cls: "ftn-code-icon" }), "copy");
 		copy.addEventListener("click", () => {
 			const block = blockOf(view, el);
-			if (!block) return;
-			view.dom.ownerDocument.defaultView?.navigator.clipboard
-				.writeText(codeText(view.state.doc, block))
-				.then(() => new Notice(t("notice.codeCopied")), () => new Notice(t("notice.codeCopyFailed")));
+			if (block) copyCode(view, block);
 		});
 		return el;
 	}
@@ -71,6 +69,19 @@ class ToolbarWidget extends WidgetType {
 
 function blockOf(view: EditorView, el: HTMLElement) {
 	return codeBlockAt(view.state.doc, view.state.doc.lineAt(view.posAtDOM(el)).number);
+}
+
+export function copyCode(view: EditorView, block: CodeBlock): void {
+	view.dom.ownerDocument.defaultView?.navigator.clipboard
+		.writeText(codeText(view.state.doc, block))
+		.then(() => new Notice(t("notice.codeCopied")), () => new Notice(t("notice.codeCopyFailed")));
+}
+
+export function setCodeLanguage(view: EditorView, block: CodeBlock, lang: string): void {
+	dispatchBlockEdit(view, {
+		changes: { from: block.langFrom, to: block.langTo, insert: lang },
+		userEvent: "input.code-language",
+	});
 }
 
 let closePicker: (() => void) | null = null;
@@ -106,10 +117,7 @@ function openLanguagePicker(
 		const target = getBlock();
 		close();
 		if (row && target && !view.state.readOnly && row.id !== current) {
-			dispatchBlockEdit(view, {
-				changes: { from: target.langFrom, to: target.langTo, insert: row.id },
-				userEvent: "input.code-language",
-			});
+			setCodeLanguage(view, target, row.id);
 		}
 		view.focus();
 	};

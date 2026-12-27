@@ -68,8 +68,8 @@ test("built-ins missing from a stored order are kept, never dropped", () => {
 });
 
 test("an unknown id in a stored order is ignored", () => {
-	const items = resolveMenuItems(BUILTIN_ITEMS, [], ["gone-in-a-later-version", "h1"], [], echo);
-	assert.equal(items[0].id, "h1");
+	const items = resolveMenuItems(BUILTIN_ITEMS, [], ["gone-in-a-later-version", "paragraph"], [], echo);
+	assert.equal(items[0].id, "paragraph");
 	assert.equal(items.length, BUILTIN_ITEMS.length);
 });
 
@@ -85,8 +85,8 @@ test("a hidden id that does not exist is harmless", () => {
 });
 
 test("built-in labels come from the translator", () => {
-	const items = resolveMenuItems(BUILTIN_ITEMS, [], ["h1"], [], echo);
-	assert.equal(items[0].label, "menu.h1");
+	const items = resolveMenuItems(BUILTIN_ITEMS, [], [], [], echo);
+	assert.equal(items.find((item) => item.id === "h1").label, "menu.h1");
 });
 
 test("custom items carry their own literal label and command", () => {
@@ -106,9 +106,9 @@ test("custom items are appended after the built-ins by default", () => {
 
 test("a custom item can be ordered among the built-ins", () => {
 	const custom = [{ id: "c1", label: "X", icon: "pencil", commandId: "x" }];
-	const items = resolveMenuItems(BUILTIN_ITEMS, custom, ["c1", "h1"], [], echo);
+	const items = resolveMenuItems(BUILTIN_ITEMS, custom, ["c1", "paragraph"], [], echo);
 	assert.equal(items[0].id, "c1");
-	assert.equal(items[1].id, "h1");
+	assert.equal(items[1].id, "paragraph");
 });
 
 test("a custom item can be hidden", () => {
@@ -396,8 +396,8 @@ test("the new-line row is the first thing under the headings", () => {
 test("a new built-in lands beside its default neighbour, not at the end", () => {
 	const saved = DEFAULT_INSERT_ORDER.filter((id) => id !== "blank");
 	const order = ids(resolveMenuItems(BUILTIN_ITEMS, [], saved, [], echo));
-	assert.equal(order[order.indexOf("blank") - 1], "h5");
-	assert.equal(order[order.indexOf("blank") + 1], "todo");
+	assert.equal(order[order.indexOf("blank") - 1], "blockquote");
+	assert.equal(order[order.indexOf("blank") + 1], "code");
 });
 
 test("a new built-in does not open a second section of its own", () => {
@@ -409,11 +409,11 @@ test("a new built-in does not open a second section of its own", () => {
 });
 
 test("a new built-in anchors to its nearest default neighbour, not its first", () => {
-	// h5 is the closest row above it by default, so that is what it follows
-	// even though table and todo also sort before it.
-	const saved = ["table", "h5", "todo", "h1"];
+	// blockquote is the closest row above it by default, so that is what it
+	// follows even though h1 and todo also sort before it.
+	const saved = ["table", "blockquote", "todo", "h1"];
 	const order = ids(resolveMenuItems(BUILTIN_ITEMS, [], saved, [], echo));
-	assert.equal(order[order.indexOf("blank") - 1], "h5");
+	assert.equal(order[order.indexOf("blank") - 1], "blockquote");
 });
 
 test("slotting never rearranges rows the user placed by hand", () => {
@@ -430,4 +430,12 @@ test("custom rows still append, having no default position", () => {
 	const custom = [{ id: "c1", label: "X", icon: "pencil", commandId: "x" }];
 	const items = resolveMenuItems(BUILTIN_ITEMS, custom, DEFAULT_INSERT_ORDER, [], echo);
 	assert.equal(items[items.length - 1].id, "c1");
+});
+
+test("the basic blocks are one section, with their markdown as a hint", () => {
+	const [basic] = groupBySection(resolveMenuItems(BUILTIN_ITEMS, [], [], [], echo));
+	assert.deepEqual(ids(basic.items), [
+		"paragraph", "h1", "h2", "h3", "h4", "h5", "bullet", "numbered", "todo", "toggle", "blockquote",
+	]);
+	assert.equal(basic.items[2].hint, "##");
 });

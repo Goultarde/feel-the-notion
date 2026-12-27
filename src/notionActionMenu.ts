@@ -1,12 +1,17 @@
 import { dispatchBlockEdit } from "./history";
-import { Notice, setIcon } from "obsidian";
+import { Modifier, moment, Notice, Platform, Scope, setIcon } from "obsidian";
 import { EditorView } from "@codemirror/view";
 import NotionBlock from "./main";
-import { transformLine } from "./blockTransform";
+import { BlockPreview } from "./blockPreview";
+import { deleteBlock, turnIntoPage } from "./blockTransform";
+import { CodeBlock, codeBlockAt, findLanguage, matchLanguages } from "./codeBlock";
+import { copyCode, setCodeLanguage } from "./codeBlockToolbar";
+import { MoveBlockModal } from "./moveBlock";
+import { matchesQuery } from "./slashTrigger";
+import { blockType, commonType, turnInto } from "./turnInto";
 import { placeBlockMenu, placeMenu, placeSubmenu } from "./menuPosition";
-import { planColorWrap } from "./colorWrap";
-import { findFenceSpans } from "./codeFence";
-import type { DragRange } from "./dragRange";
+import { colorableLines, planColorWrap } from "./colorWrap";
+import { DragRange, resolveClickRange } from "./dragRange";
 import { t } from "./locale/helpers";
 
 export interface ActionMenuOptions {
@@ -20,7 +25,7 @@ export interface ActionMenuOptions {
     block?: DragRange;
 }
 
-type MenuPage = "color" | "callout";
+type MenuPage = "color" | "turn-into" | "language";
 type MenuAction = () => void | Promise<void>;
 
 interface ActionItem {
@@ -29,6 +34,9 @@ interface ActionItem {
     icon: string;
     shortcut?: string;
     page?: MenuPage;
+    checked?: boolean;
+    color?: ColorOption;
+    keywords?: string[];
     action?: MenuAction;
 }
 
@@ -120,6 +128,28 @@ const CALLOUT_ICONS: Record<string, string> = {
     cite: "quote",
 };
 
+function calloutIcon(type: string | undefined): string {
+    return CALLOUT_ICONS[type?.toLowerCase() ?? "note"] ?? CALLOUT_ICONS.note;
+}
+
+/** Tall enough for every row of a code block. Matches styles.css. */
+const ACTION_MENU_HEIGHT = 480;
+
+/** Notion's shortcuts, which work while the menu is open. */
+const SHORTCUTS: Record<string, { modifiers: Modifier[]; key: string }> = {
+    "copy-link": { modifiers: ["Alt", "Shift"], key: "L" },
+    duplicate: { modifiers: ["Mod"], key: "D" },
+    move: { modifiers: ["Mod", "Shift"], key: "P" },
+};
+
+function shortcutLabel(id: string): string {
+    const { modifiers, key } = SHORTCUTS[id];
+    const names: Partial<Record<Modifier, string>> = Platform.isMacOS
+        ? { Mod: "⌘", Alt: "⌥", Shift: "⇧" }
+        : { Mod: "Ctrl+", Alt: "Alt+", Shift: "Shift+" };
+    return modifiers.map((modifier) => names[modifier]).join("") + key;
+}
+
 const OPEN_MENUS = new Set<NotionBlockActionMenu>();
 
 export function showNotionBlockActionMenu(
@@ -151,8 +181,17 @@ class NotionBlockActionMenu {
     private rootEl: HTMLElement | null = null;
     private submenuEl: HTMLElement | null = null;
     private listEl: HTMLElement | null = null;
+    private query = "";
+    /** Set by the first search, after which Backspace edits text and never deletes the block. */
+    private hasSearched = false;
+    private readonly preview: BlockPreview;
+    /** Without a parent, so Obsidian's own hotkeys wait: its Ctrl+D deletes the paragraph. */
+    private readonly scope = new Scope();
     private highlightEl: HTMLElement | null = null;
     private activeIndex = 0;
+    private submenuItems: ActionItem[] = [];
+    /** The row the keyboard is on in the submenu, or null while it is in the menu. */
+    private submenuIndex: number | null = null;
     private visibleItems: ActionItem[] = [];
     private readonly handlePointerDown = (event: PointerEvent): void => this.onPointerDown(event);
     private readonly handleKeyDown = (event: KeyboardEvent): void => this.onKeyDown(event);
@@ -169,6 +208,7 @@ class NotionBlockActionMenu {
         this.lineNo = lineNo;
         this.pos = pos;
         this.options = options;
+        this.preview = new BlockPreview(plugin);
         this.ownerDocument = view.dom.ownerDocument;
         this.ownerWindow = this.ownerDocument.defaultView ?? activeWindow;
     }
@@ -177,19 +217,38 @@ class NotionBlockActionMenu {
         this.highlightBlock();
         this.rootEl = this.ownerDocument.body.createDiv({ cls: "wk-nb-action-menu" });
         this.rootEl.setAttribute("role", "menu");
-        this.rootEl.tabIndex = -1;
         this.rootEl.setCssStyles({ left: `${this.pos.x}px`, top: `${this.pos.y}px` });
+
+        const search = this.rootEl.createEl("input", {
+            cls: "ftn-menu-search",
+            attr: { type: "text", placeholder: t("menu.searchActions") },
+        });
+        search.addEventListener("input", () => {
+            this.query = search.value.trim();
+            this.hasSearched = true;
+            this.activeIndex = 0;
+            this.closeFloatingSubmenu();
+            this.renderList();
+        });
 
         this.listEl = this.rootEl.createDiv({ cls: "wk-nb-action-menu-list" });
         this.renderList();
-        this.reposition();
 
-        this.rootEl.focus();
+        search.focus({ preventScroll: true });
+        for (const [id, { modifiers, key }] of Object.entries(SHORTCUTS)) {
+            this.scope.register(modifiers, key, () => {
+                const item = this.getBlockActionItems().find((entry) => entry.id === id);
+                if (item) void this.activateItem(item);
+                return false;
+            });
+        }
+        this.plugin.app.keymap.pushScope(this.scope);
         this.ownerDocument.addEventListener("pointerdown", this.handlePointerDown, true);
         this.ownerDocument.addEventListener("keydown", this.handleKeyDown, true);
     }
 
     close(): void {
+        this.plugin.app.keymap.popScope(this.scope);
         this.ownerDocument.removeEventListener("pointerdown", this.handlePointerDown, true);
         this.ownerDocument.removeEventListener("keydown", this.handleKeyDown, true);
         this.closeFloatingSubmenu();
@@ -231,49 +290,163 @@ class NotionBlockActionMenu {
         if (!this.listEl) return;
         this.listEl.empty();
 
-        const transformItems = this.getTurnIntoItems();
-        const colorItems = this.getColorEntryItems();
-        const blockItems = this.getBlockActionItems();
-        this.visibleItems = [...transformItems, ...colorItems, ...blockItems];
+        if (this.query) {
+            this.visibleItems = this.searchItems();
+            this.renderSection(t("menu.results"), this.visibleItems);
+            if (this.visibleItems.length === 0) {
+                this.listEl.createDiv({ cls: "wk-nb-action-menu-section", text: t("menu.noResults") });
+            }
+            this.reposition();
+            return;
+        }
 
-        this.renderSection(t("menu.turnInto"), transformItems);
-        this.renderSeparator();
-        this.renderSection("", colorItems);
+        const typeItems = this.getTypeItems();
+        const blockItems = this.getBlockActionItems();
+        this.visibleItems = [...typeItems, ...blockItems];
+
+        this.renderSection(this.currentTypeLabel(), typeItems);
         this.renderSeparator();
         this.renderSection("", blockItems);
+        this.renderSeparator();
+        this.renderInfo();
         this.reposition();
     }
 
-    private getTurnIntoItems(): ActionItem[] {
-        return [
-            { id: "paragraph", label: t("menu.paragraph"), icon: "text", action: () => this.runTransform("paragraph") },
-            // Lucide names are kebab-case; "heading1" resolved to nothing and
-            // these rows rendered with a blank icon slot.
-            { id: "h1", label: t("menu.h1"), icon: "heading-1", action: () => this.runTransform("h1") },
-            { id: "h2", label: t("menu.h2"), icon: "heading-2", action: () => this.runTransform("h2") },
-            { id: "h3", label: t("menu.h3"), icon: "heading-3", action: () => this.runTransform("h3") },
-            { id: "h4", label: t("menu.h4"), icon: "heading-4", action: () => this.runTransform("h4") },
-            { id: "h5", label: t("menu.h5"), icon: "heading-5", action: () => this.runTransform("h5") },
-            { id: "todo", label: t("menu.todo"), icon: "check-square", action: () => this.runTransform("todo") },
-            { id: "bullet", label: t("menu.bullet"), icon: "list", action: () => this.runTransform("bullet") },
-            { id: "numbered", label: t("menu.numbered"), icon: "list-ordered", action: () => this.runTransform("numbered") },
-            { id: "blockquote", label: t("menu.blockquote"), icon: "quote", action: () => this.runTransform("blockquote") },
-            { id: "code", label: t("menu.code"), icon: "code", action: () => this.runTransform("code") },
-            { id: "math", label: t("menu.math"), icon: "sigma", action: () => this.runTransform("math") },
-            { id: "divider", label: t("menu.divider"), icon: "minus", action: () => this.runTransform("divider") },
-            { id: "callout", label: t("menu.callout"), icon: this.getCurrentCalloutIcon(), page: "callout" },
-        ];
+    /** Every action, those inside the submenus included. */
+    private searchItems(): ActionItem[] {
+        const typeItems = this.getTypeItems();
+        const has = (id: string) => typeItems.some((item) => item.id === id);
+        const matches = [
+            ...typeItems,
+            ...this.getBlockActionItems(),
+            ...this.getTurnIntoItems(),
+            ...this.getCalloutItems(),
+            ...(has("color") ? [...this.getTextColorItems(), ...this.getBackgroundColorItems()] : []),
+        ].filter((item) => matchesQuery(this.query, item.label, item.keywords));
+        return has("language") ? [...matches, ...this.getLanguageItems(this.query)] : matches;
     }
 
-    private getColorEntryItems(): ActionItem[] {
-        return [
-            { id: "color", label: t("menu.color"), icon: "paint-roller", page: "color" },
+    private getTypeItems(): ActionItem[] {
+        const items: ActionItem[] = [
+            { id: "turn-into", label: t("menu.turnInto"), icon: "repeat-2", page: "turn-into" },
         ];
+        // Tags would show up as text in code, and break a table.
+        if (!["code", "table"].includes(this.currentType() ?? "")) {
+            items.push({ id: "color", label: t("menu.color"), icon: "paint-roller", page: "color" });
+        }
+        const code = this.codeBlock();
+        if (code) {
+            items.push(
+                { id: "copy-code", label: t("code.copy"), icon: "clipboard-copy", action: () => {
+                    copyCode(this.view, code);
+                    this.view.focus();
+                } },
+                { id: "language", label: t("code.language"), icon: "braces", page: "language" }
+            );
+        }
+        return items;
+    }
+
+    /** The code block the menu is on, if it is on exactly one that can be edited as such. */
+    private codeBlock(): CodeBlock | null {
+        const { firstLine, fromSelection } = this.block();
+        return fromSelection ? null : codeBlockAt(this.view.state.doc, firstLine);
+    }
+
+    private getLanguageItems(query = ""): ActionItem[] {
+        const code = this.codeBlock();
+        if (!code) return [];
+        const current = findLanguage(code.lang)?.id ?? code.lang;
+        return matchLanguages(query).map((lang): ActionItem => ({
+            id: `language-${lang.id}`,
+            label: lang.label,
+            icon: "braces",
+            checked: lang.id === current,
+            action: () => {
+                if (lang.id !== current) setCodeLanguage(this.view, code, lang.id);
+                this.view.focus();
+            },
+        }));
+    }
+
+    /** Notion's last lines: when it was edited, here the whole note, and how long the block is. */
+    private renderInfo(): void {
+        const { doc } = this.view.state;
+        const { firstLine, lastLine } = this.block();
+        const text = turnInto(doc, firstLine, lastLine, "paragraph");
+        const words = text.match(/[\p{L}\p{N}]+(?:['’_-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+        const characters = Array.from(text.replace(/\n/g, "")).length;
+
+        const info = this.listEl?.createDiv({ cls: "ftn-menu-info" });
+        const file = this.plugin.app.workspace.getActiveFile();
+        if (file) {
+            const at = (moment as unknown as (time: number) => { calendar(): string })(file.stat.mtime);
+            info?.createDiv({ text: `${t("menu.noteEdited")} ${at.calendar()}` });
+        }
+        info?.createDiv({
+            text: t("menu.counts").replace("{words}", String(words)).replace("{characters}", String(characters)),
+        });
+    }
+
+    /** The lines the menu acts on: the clicked block, or every selected one. */
+    private block(): DragRange {
+        return this.options.block ?? resolveClickRange(this.view.state.doc, this.lineNo, "paragraph");
+    }
+
+    private currentType(): string | null {
+        const { firstLine, lastLine } = this.block();
+        return commonType(this.view.state.doc, firstLine, lastLine);
+    }
+
+    private currentTypeLabel(): string {
+        const type = this.currentType();
+        if (type === "table") return t("menu.table");
+        if (type?.startsWith("callout-") && type !== "callout-toggle") return t("menu.callout");
+        return this.getTurnIntoItems().find((item) => item.id === type)?.label ?? "";
+    }
+
+    private getTurnIntoItems(): ActionItem[] {
+        const current = this.currentType();
+        const { firstLine, fromSelection } = this.block();
+        const { doc } = this.view.state;
+        const rows: [id: string, label: string, icon: string][] = [
+            ["paragraph", "menu.paragraph", "text"],
+            ["h1", "menu.h1", "heading-1"],
+            ["h2", "menu.h2", "heading-2"],
+            ["h3", "menu.h3", "heading-3"],
+            ["h4", "menu.h4", "heading-4"],
+            ["h5", "menu.h5", "heading-5"],
+            ["page", "menu.page", "file-text"],
+            ["bullet", "menu.bullet", "list"],
+            ["numbered", "menu.numbered", "list-ordered"],
+            ["todo", "menu.todo", "check-square"],
+            ["callout-toggle", "menu.toggle", "list-collapse"],
+            ["code", "menu.code", "code"],
+            ["blockquote", "menu.blockquote", "quote"],
+            ["math", "menu.math", "sigma"],
+        ];
+
+        // A page needs a title, which code, a table or several blocks do not have.
+        const type = blockType(doc, firstLine);
+        const noPage = fromSelection || type === "code" || type === "table";
+        return rows
+            .filter(([id]) => id !== "page" || !noPage)
+            // A table can be put in something, but not become a line of text.
+            .filter(([id]) => type !== "table" || fromSelection || id === "code" || id === "blockquote")
+            .map(([id, label, icon]) => ({
+                id,
+                label: t(label),
+                icon,
+                checked: id === current,
+                action: () => (id === "page" ? turnIntoPage(this.plugin, this.view, this.block()) : this.runTransform(id)),
+            }));
     }
 
     private getBlockActionItems(): ActionItem[] {
         return [
-            { id: "copy-link", label: t("menu.copyLink"), icon: "link", shortcut: "⌘⌃L", action: () => this.copyBlockLink() },
+            { id: "copy-link", label: t("menu.copyLink"), icon: "link", shortcut: shortcutLabel("copy-link"), action: () => this.copyBlockLink() },
+            { id: "duplicate", label: t("menu.duplicate"), icon: "copy", shortcut: shortcutLabel("duplicate"), action: () => this.duplicateBlock() },
+            { id: "move", label: t("menu.move"), icon: "corner-up-right", shortcut: shortcutLabel("move"), action: () => this.moveBlock() },
             { id: "delete", label: t("menu.delete"), icon: "trash-2", shortcut: "Del", action: () => this.deleteLine() },
         ];
     }
@@ -283,6 +456,7 @@ class NotionBlockActionMenu {
             id: `text-${color.id}`,
             label: t(`color.text${color.id.charAt(0).toUpperCase() + color.id.slice(1)}`),
             icon: "letter-text",
+            color,
             action: () => this.applyTextColor(color)
         }));
     }
@@ -292,6 +466,7 @@ class NotionBlockActionMenu {
             id: `bg-${color.id}`,
             label: t(`color.bg${color.id.charAt(0).toUpperCase() + color.id.slice(1)}`),
             icon: "paint-bucket",
+            color,
             action: () => this.applyBackgroundColor(color)
         }));
     }
@@ -300,76 +475,84 @@ class NotionBlockActionMenu {
         return CALLOUT_OPTIONS.map((option): ActionItem => ({
             id: `callout-${option.type}`,
             label: t(`callout.${option.type}`),
-            icon: this.getCalloutIcon(option.type),
+            icon: calloutIcon(option.type),
+            keywords: ["callout", option.type],
+            checked: this.currentType() === `callout-${option.type}`,
             action: () => this.runTransform(`callout-${option.type}`)
         }));
     }
 
-    private renderSection(title: string, items: ActionItem[], colorOptions?: ColorOption[]): void {
+    private renderSection(title: string, items: ActionItem[]): void {
         if (!this.listEl || items.length === 0) return;
         if (title) {
             this.listEl.createDiv({ cls: "wk-nb-action-menu-section", text: title });
         }
-        items.forEach((item) => this.renderItem(item, colorOptions?.find((color) => item.id.endsWith(color.id))));
+        items.forEach((item, index) => this.renderItem(item, this.visibleItems.indexOf(item, index)));
     }
 
     private renderSeparator(): void {
         this.listEl?.createDiv({ cls: "wk-nb-action-menu-separator" });
     }
 
-    private renderItem(item: ActionItem, color?: ColorOption): void {
+    private renderItem(item: ActionItem, index: number): void {
         if (!this.listEl) return;
-        const index = this.visibleItems.indexOf(item);
-        const row = this.listEl.createDiv({
-            cls: `wk-nb-action-menu-row${index === this.activeIndex ? " is-active" : ""}`,
-            attr: { role: "menuitem" }
-        });
-
-        const iconWrap = row.createSpan({ cls: "wk-nb-action-menu-icon" });
-        if (color) {
-            iconWrap.addClass("wk-nb-action-menu-color-icon", color.className);
-            iconWrap.setText(item.id.startsWith("text-") ? "A" : "");
-        } else {
-            setIcon(iconWrap, item.icon);
-        }
-        row.createSpan({ cls: "wk-nb-action-menu-label", text: item.label });
-
-        if (item.shortcut) {
-            row.createSpan({ cls: "wk-nb-action-menu-shortcut", text: item.shortcut });
-        }
-        if (item.page) {
-            setIcon(row.createSpan({ cls: "wk-nb-action-menu-chevron" }), "chevron-right");
-        }
-
+        const row = this.createRow(this.listEl, item);
+        row.toggleClass("is-active", index === this.activeIndex);
         row.addEventListener("mouseenter", () => {
             this.activeIndex = Math.max(0, index);
             this.refreshActiveRows();
             this.syncFloatingSubmenuForItem(item);
         });
+    }
+
+    private createRow(container: HTMLElement, item: ActionItem): HTMLElement {
+        const row = container.createDiv({ cls: "wk-nb-action-menu-row", attr: { role: "menuitem" } });
+        const iconWrap = row.createSpan({ cls: "wk-nb-action-menu-icon" });
+        if (item.color) {
+            iconWrap.addClass("wk-nb-action-menu-color-icon", item.color.className);
+            iconWrap.setText(item.id.startsWith("text-") ? "A" : "");
+        } else {
+            setIcon(iconWrap, item.icon);
+        }
+        row.createSpan({ cls: "wk-nb-action-menu-label", text: item.label });
+        if (item.shortcut) row.createSpan({ cls: "wk-nb-action-menu-shortcut", text: item.shortcut });
+        if (item.checked) row.setAttribute("aria-current", "true");
+        if (item.page || item.checked) {
+            setIcon(row.createSpan({ cls: "wk-nb-action-menu-chevron" }), item.page ? "chevron-right" : "check");
+        }
         row.addEventListener("click", () => {
             void this.activateItem(item);
         });
+        return row;
     }
 
     private renderFloatingSubmenu(page: MenuPage): void {
         if (!this.rootEl) return;
-        this.submenuEl?.remove();
+        this.closeFloatingSubmenu();
         this.submenuEl = this.ownerDocument.body.createDiv({ cls: `wk-nb-action-menu wk-nb-action-submenu is-${page}` });
         this.submenuEl.setAttribute("role", "menu");
+        const list = this.submenuEl.createDiv({ cls: "wk-nb-action-menu-list" });
 
         if (page === "color") {
-            this.renderFloatingSection(this.submenuEl, t("menu.textColor"), this.getTextColorItems(), TEXT_COLORS);
-            this.submenuEl.createDiv({ cls: "wk-nb-action-menu-separator" });
-            this.renderFloatingSection(this.submenuEl, t("menu.backgroundColor"), this.getBackgroundColorItems(), BACKGROUND_COLORS);
+            this.renderFloatingSection(list, t("menu.textColor"), this.getTextColorItems());
+            list.createDiv({ cls: "wk-nb-action-menu-separator" });
+            this.renderFloatingSection(list, t("menu.backgroundColor"), this.getBackgroundColorItems());
+        } else if (page === "language") {
+            this.renderFloatingSection(list, "", this.getLanguageItems());
         } else {
-            this.renderFloatingSection(this.submenuEl, t("menu.callout"), this.getCalloutItems());
+            this.renderFloatingSection(list, "", this.getTurnIntoItems());
+            list.createDiv({ cls: "wk-nb-action-menu-separator" });
+            this.renderFloatingSection(list, t("menu.callout"), this.getCalloutItems());
         }
         this.positionFloatingSubmenu();
     }
 
     private closeFloatingSubmenu(): void {
+        this.preview.hide();
         this.submenuEl?.remove();
         this.submenuEl = null;
+        this.submenuItems = [];
+        this.submenuIndex = null;
     }
 
     private syncFloatingSubmenuForItem(item: ActionItem | undefined): void {
@@ -380,23 +563,29 @@ class NotionBlockActionMenu {
         this.closeFloatingSubmenu();
     }
 
-    private renderFloatingSection(container: HTMLElement, title: string, items: ActionItem[], colors?: ColorOption[]): void {
-        container.createDiv({ cls: "wk-nb-action-menu-section", text: title });
+    private renderFloatingSection(container: HTMLElement, title: string, items: ActionItem[]): void {
+        if (title) container.createDiv({ cls: "wk-nb-action-menu-section", text: title });
         items.forEach((item) => {
-            const color = colors?.find((option) => item.id.endsWith(option.id));
-            const row = container.createDiv({ cls: "wk-nb-action-menu-row", attr: { role: "menuitem" } });
-            const iconWrap = row.createSpan({ cls: "wk-nb-action-menu-icon" });
-            if (color) {
-                iconWrap.addClass("wk-nb-action-menu-color-icon", color.className);
-                iconWrap.setText(item.id.startsWith("text-") ? "A" : "");
-            } else {
-                setIcon(iconWrap, item.icon);
-            }
-            row.createSpan({ cls: "wk-nb-action-menu-label", text: item.label });
-            row.addEventListener("click", () => {
-                void this.activateItem(item);
+            const index = this.submenuItems.push(item) - 1;
+            const row = this.createRow(container, item);
+            row.addEventListener("mouseenter", () => {
+                this.focusSubmenuRow(index, false);
+                if (this.submenuEl) this.preview.show(item.id, row, this.submenuEl);
             });
         });
+    }
+
+    private focusSubmenuRow(index: number | null, scroll = true): void {
+        this.submenuIndex = index;
+        const rows = Array.from(this.submenuEl?.querySelectorAll(".wk-nb-action-menu-row") ?? []);
+        rows.forEach((row, i) => row.toggleClass("is-active", i === index));
+        if (scroll && index !== null) rows[index]?.scrollIntoView({ block: "nearest" });
+    }
+
+    /** Moves the keyboard into the submenu of the active row, on the current choice. */
+    private enterSubmenu(page: MenuPage): void {
+        if (!this.submenuEl) this.renderFloatingSubmenu(page);
+        this.focusSubmenuRow(Math.max(0, this.submenuItems.findIndex((item) => item.checked)));
     }
 
     private refreshActiveRows(): void {
@@ -428,14 +617,14 @@ class NotionBlockActionMenu {
     }
 
     private onKeyDown(event: KeyboardEvent): void {
-        if (!this.rootEl) return;
+        if (!this.rootEl || event.isComposing) return;
         if (event.key === "Escape") {
             event.preventDefault();
             this.close();
             this.view.focus();
             return;
         }
-        if (event.key === "Delete" || event.key === "Backspace") {
+        if (!this.query && (event.key === "Delete" || (event.key === "Backspace" && !this.hasSearched))) {
             event.preventDefault();
             this.deleteLine();
             this.close();
@@ -444,55 +633,72 @@ class NotionBlockActionMenu {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             const delta = event.key === "ArrowDown" ? 1 : -1;
+            if (this.submenuIndex !== null) {
+                const count = this.submenuItems.length;
+                this.focusSubmenuRow((this.submenuIndex + delta + count) % count);
+                return;
+            }
             const length = Math.max(this.visibleItems.length, 1);
             this.activeIndex = (this.activeIndex + delta + length) % length;
             this.refreshActiveRows();
             this.syncFloatingSubmenuForItem(this.visibleItems[this.activeIndex]);
             return;
         }
-        if (event.key === "Enter") {
+        if (event.key === "ArrowLeft" && this.submenuIndex !== null) {
+            event.preventDefault();
+            this.focusSubmenuRow(null);
+            return;
+        }
+        // While searching, the arrow moves through the text.
+        if (event.key === "ArrowRight" && this.query && this.submenuIndex === null) return;
+        if (event.key === "Enter" || event.key === "ArrowRight") {
             event.preventDefault();
             const item = this.visibleItems[this.activeIndex];
-            if (item) void this.activateItem(item);
+            if (this.submenuIndex !== null) {
+                if (event.key === "Enter") void this.activateItem(this.submenuItems[this.submenuIndex]);
+            } else if (item?.page) {
+                this.enterSubmenu(item.page);
+            } else if (item && event.key === "Enter") {
+                void this.activateItem(item);
+            }
         }
     }
 
     private runTransform(type: string): void {
-        transformLine(this.view, this.lineNo, type);
+        if (type === this.currentType()) return;
+        const block = this.block();
+        const insert = turnInto(this.view.state.doc, block.firstLine, block.lastLine, type);
+        dispatchBlockEdit(this.view, {
+            changes: { from: block.from, to: block.to, insert },
+            selection: { anchor: block.from, head: block.from + insert.length },
+            userEvent: "input.block-transform",
+        });
+        this.view.focus();
     }
 
-    private getCurrentCalloutIcon(): string {
-        const line = this.view.state.doc.line(this.lineNo);
-        const match = line.text.match(/^>\s*\[!([^\]\s|+-]+)/);
-        return this.getCalloutIcon(match?.[1]);
-    }
-
-    private getCalloutIcon(type: string | undefined): string {
-        if (!type) return CALLOUT_ICONS.note;
-        return CALLOUT_ICONS[type.toLowerCase()] ?? CALLOUT_ICONS.note;
+    private duplicateBlock(): void {
+        const { doc } = this.view.state;
+        const { from, to, firstLine, isFence } = this.block();
+        const text = doc.sliceString(from, to);
+        // A block id names one block, so the copy goes without.
+        const copy = isFence ? text : text.replace(/[ \t]\^[A-Za-z0-9-]+$/gm, "");
+        // Two tables or two quotes in a row would merge into one.
+        const gap = /^\s*[|>]/.test(doc.line(firstLine).text) ? "\n\n" : "\n";
+        dispatchBlockEdit(this.view, {
+            changes: { from: to, insert: gap + copy },
+            selection: { anchor: to + gap.length, head: to + gap.length + copy.length },
+            scrollIntoView: true,
+            userEvent: "input.block-duplicate",
+        });
+        this.view.focus();
     }
 
     private deleteLine(): void {
-        const doc = this.view.state.doc;
+        deleteBlock(this.view, this.block());
+    }
 
-        // A fenced code block is one block. Deleting the line the menu was
-        // opened on removed the ``` and left the code behind as prose, with
-        // the other marker still in the note — the block's format deleted and
-        // its content kept, which is the opposite of what Delete means.
-        const span = this.options.block ?? findFenceSpans(doc).get(this.lineNo);
-        const first = doc.line(span?.firstLine ?? this.lineNo);
-        const last = doc.line(span?.lastLine ?? this.lineNo);
-
-        // Take the newline with it, from whichever side has one, so deleting
-        // does not leave a blank line where the block was.
-        const from = first.number === 1 ? first.from : first.from - 1;
-        const to = first.number === 1 && doc.lines > last.number ? last.to + 1 : last.to;
-        dispatchBlockEdit(this.view, {
-            changes: { from, to, insert: "" },
-            scrollIntoView: true,
-            userEvent: "delete.block"
-        });
-        this.view.focus();
+    private moveBlock(): void {
+        new MoveBlockModal(this.plugin, this.view, this.block()).open();
     }
 
     private async copyBlockLink(): Promise<void> {
@@ -501,15 +707,31 @@ class NotionBlockActionMenu {
             new Notice(t("notice.noActiveNote"));
             return;
         }
-        const line = this.view.state.doc.line(this.lineNo);
-        const existingId = line.text.match(/\s\^([A-Za-z0-9-]+)$/)?.[1];
-        const blockId = existingId ?? `nb-${Date.now().toString(36)}`;
-        if (!existingId) {
-            dispatchBlockEdit(this.view, {
-                changes: { from: line.to, insert: ` ^${blockId}` },
-                userEvent: "input.block-id"
-            });
+        const { doc } = this.view.state;
+        const own = resolveClickRange(doc, this.lineNo, "paragraph");
+        const isContainer = own.isFence || /^\s*[|>]/.test(doc.line(own.firstLine).text);
+        const newId = `nb-${Date.now().toString(36)}`;
+        let blockId: string | undefined;
+        let insert = "";
+        let at = own.to;
+        if (isContainer) {
+            // These take their id on a line of its own, with a blank one on each side.
+            for (let n = own.lastLine + 1; n <= Math.min(own.lastLine + 2, doc.lines) && !blockId; n++) {
+                blockId = /^\s*\^([A-Za-z0-9-]+)\s*$/.exec(doc.line(n).text)?.[1];
+            }
+            const isFollowed = own.lastLine < doc.lines && doc.line(own.lastLine + 1).text.trim() !== "";
+            insert = `\n\n^${newId}${isFollowed ? "\n" : ""}`;
+        } else {
+            const line = doc.line(this.lineNo);
+            blockId = line.text.match(/\s\^([A-Za-z0-9-]+)$/)?.[1];
+            insert = ` ^${newId}`;
+            at = line.to;
         }
+        if (!blockId) {
+            blockId = newId;
+            dispatchBlockEdit(this.view, { changes: { from: at, insert }, userEvent: "input.block-id" });
+        }
+        this.view.focus();
         const link = `[[${file.basename}#^${blockId}]]`;
         try {
             await this.ownerWindow.navigator.clipboard.writeText(link);
@@ -529,6 +751,20 @@ class NotionBlockActionMenu {
     }
 
     private wrapLineContent(tagName: string, style: string): void {
+        const { firstLine, lastLine, fromSelection } = this.block();
+        const { doc } = this.view.state;
+        if (fromSelection || /^\s*>/.test(doc.line(firstLine).text)) {
+            dispatchBlockEdit(this.view, {
+                changes: colorableLines(doc, firstLine, lastLine).map((n) => {
+                    const { from, to, text } = doc.line(n);
+                    return { from, to, insert: planColorWrap(text, tagName, style).text };
+                }),
+                userEvent: "input.block-color",
+            });
+            this.view.focus();
+            return;
+        }
+
         const line = this.view.state.doc.line(this.lineNo);
         const plan = planColorWrap(line.text, tagName, style);
 
@@ -567,6 +803,7 @@ class NotionBlockActionMenu {
             menuHeight: rect.height,
             viewportWidth: this.ownerWindow.innerWidth,
             viewportHeight: this.ownerWindow.innerHeight,
+            heightCap: ACTION_MENU_HEIGHT,
         };
         const placement = block
             ? placeBlockMenu({

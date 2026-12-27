@@ -237,11 +237,18 @@ export function resolveClickRange(
 	const marker = doc.line(lineNo).text.trim()[0];
 	if (range.isFence || range.fromSelection || (marker !== ">" && marker !== "|")) return range;
 
-	let first = lineNo;
-	let last = lineNo;
-	while (first > 1 && doc.line(first - 1).text.trim()[0] === marker) first--;
-	while (last < doc.lines && doc.line(last + 1).text.trim()[0] === marker) last++;
-	return toRange(doc, first, last, false);
+	const { firstLine, lastLine } = markedRun(doc, lineNo);
+	return toRange(doc, firstLine, lastLine, false);
+}
+
+/** The lines around `lineNo` that open with the same character: a whole quote or table. */
+export function markedRun(doc: Text, lineNo: number): LineSpan {
+	const marker = doc.line(lineNo).text.trim()[0];
+	let firstLine = lineNo;
+	let lastLine = lineNo;
+	while (firstLine > 1 && doc.line(firstLine - 1).text.trim()[0] === marker) firstLine--;
+	while (lastLine < doc.lines && doc.line(lastLine + 1).text.trim()[0] === marker) lastLine++;
+	return { firstLine, lastLine };
 }
 
 /** A list item or task, as opposed to prose or a heading. */

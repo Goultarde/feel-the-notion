@@ -36,6 +36,8 @@ export interface BlockPluginSettings {
     codeBlocks: boolean;
     /** Hide # markers and show a placeholder in empty headings. */
     headings: boolean;
+    /** Keep the look of quotes and callouts while they are edited. */
+    quotes: boolean;
     /** Expand a multi-block drag selection to whole blocks, as Notion does. */
     snapSelectionToBlocks: boolean;
     /** Cmd+A escalation and Backspace-at-block-start. */
@@ -54,6 +56,8 @@ export interface BlockPluginSettings {
     insertHidden: string[];
     /** Insert-menu rows the user added, each bound to an Obsidian command. */
     insertCustom: CustomInsertItem[];
+    /** Ids of the last rows used, newest first. */
+    insertRecent: string[];
     /** Write inserted attachments as embeds (a leading "!") rather than links. */
     embedAttachments: boolean;
     /** Rewrite bullet markers in the file to follow nesting depth. */
@@ -91,6 +95,7 @@ export const DEFAULT_SETTINGS: BlockPluginSettings = {
     hideSyntaxMarkers: false,
     codeBlocks: true,
     headings: true,
+    quotes: true,
     // OFF by default: it changes what Backspace and typing replace, so it is
     // behaviour rather than appearance. The blue overlay is on regardless.
     snapSelectionToBlocks: false,
@@ -105,6 +110,7 @@ export const DEFAULT_SETTINGS: BlockPluginSettings = {
     insertOrder: [],
     insertHidden: [],
     insertCustom: [],
+    insertRecent: [],
     // OFF by default, as asked: an attachment reads as a link unless it is
     // explicitly meant to render inline.
     embedAttachments: false,
@@ -270,6 +276,19 @@ export class BlockPluginSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.headings)
                 .onChange(async (value) => {
                     this.plugin.settings.headings = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Notion-style quotes and callouts')
+            .setDesc(
+                'Keep the look of a quote or callout while you edit it, with its > markers hidden. '
+                + 'Backspace at the start of its first line turns it back into text. Live Preview only.'
+            )
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.quotes)
+                .onChange(async (value) => {
+                    this.plugin.settings.quotes = value;
                     await this.plugin.saveSettings();
                 }));
 

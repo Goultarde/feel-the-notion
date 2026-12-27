@@ -1,6 +1,7 @@
 import { Notice, setIcon } from "obsidian";
 import { EditorView } from "@codemirror/view";
 import NotionBlock from "./main";
+import { BlockPreview } from "./blockPreview";
 import {
     RemoveRange,
     insertAttachmentFiles,
@@ -28,6 +29,7 @@ interface InsertItem {
     id: string;
     label: string;
     icon: string;
+    hint?: string;
     /** Extra terms the slash query can match, e.g. "h1" for Heading 1. */
     keywords?: string[];
     page?: InsertPage;
@@ -121,6 +123,12 @@ const CALLOUT_ICONS: Record<string, string> = {
     cite: "quote",
 };
 
+/** Enough to show every basic block without scrolling. Matches styles.css. */
+const INSERT_MENU_HEIGHT = 420;
+
+/** How many of the last blocks used are offered first. */
+const MAX_RECENT = 4;
+
 const OPEN_INSERT_MENUS = new Set<NotionBlockInsertMenu>();
 
 export function showNotionBlockInsertMenu(
@@ -153,6 +161,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
     private rootEl: HTMLElement | null = null;
     private submenuEl: HTMLElement | null = null;
     private listEl: HTMLElement | null = null;
+    private readonly preview: BlockPreview;
     private activeIndex = 0;
     private query = "";
     private visibleItems: InsertItem[] = [];
@@ -171,6 +180,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
         this.lineNo = lineNo;
         this.pos = pos;
         this.options = options;
+        this.preview = new BlockPreview(plugin);
         this.ownerDocument = view.dom.ownerDocument;
         this.ownerWindow = this.ownerDocument.defaultView ?? activeWindow;
     }
@@ -183,6 +193,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
 
         this.listEl = this.rootEl.createDiv({ cls: "wk-nb-action-menu-list" });
         this.renderList();
+        if (this.options.replaceFrom !== undefined) this.renderCloseRow(this.rootEl);
         this.reposition();
 
         if (this.options.keepEditorFocus) {
@@ -214,7 +225,17 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
         this.activeIndex = 0;
         this.closeFloatingSubmenu();
         this.renderList();
-        return this.visibleItems.length > 0;
+        // With no match only "Close menu" is left, and deleting a letter brings
+        // the rows back. A space means the text is prose, not a search.
+        return this.visibleItems.length > 0 || !/\s/.test(query);
+    }
+
+    /** Leaves what was typed in the note as text. Enter never lands on it, so typing on is not caught. */
+    private renderCloseRow(root: HTMLElement): void {
+        const row = root.createDiv({ cls: "wk-nb-action-menu-row ftn-menu-close", attr: { role: "menuitem" } });
+        row.createSpan({ cls: "wk-nb-action-menu-label", text: t("menu.closeMenu") });
+        row.createSpan({ cls: "wk-nb-action-menu-shortcut", text: "esc" });
+        row.addEventListener("click", () => this.close());
     }
 
     private renderList(): void {
@@ -229,11 +250,16 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
             .filter((section) => section.items.length > 0);
 
         this.visibleItems = sections.flatMap((section) => section.items);
+        this.listEl.toggle(this.visibleItems.length > 0);
 
-        sections.forEach((section, index) => {
-            if (index > 0) this.renderSeparator();
-            this.renderSection(section.title, section.items);
-        });
+        if (this.query.trim()) {
+            this.renderSection(t("menu.results"), this.visibleItems);
+        } else {
+            sections.forEach((section, index) => {
+                if (index > 0) this.renderSeparator();
+                this.renderSection(section.title, section.items);
+            });
+        }
 
         this.reposition();
     }
@@ -279,6 +305,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
             id: resolved.id,
             label: resolved.label,
             icon: resolved.icon,
+            hint: resolved.hint,
             keywords: resolved.keywords,
             action: this.builtinAction(resolved.id),
         };
@@ -317,10 +344,14 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
             items: section.items.map((item) => this.toInsertItem(item)),
         }));
 
-        sections.push(
-            { title: isFiltering ? t("menu.callout") : "", items: isFiltering ? this.getCalloutItems() : [] },
-            { title: "", items: this.getDismissItems() }
-        );
+        if (isFiltering) {
+            sections.push({ title: "", items: this.getCalloutItems() });
+        } else {
+            const recent = settings.insertRecent
+                .map((id) => resolved.find((item) => item.id === id))
+                .filter((item): item is ResolvedItem => item !== undefined);
+            sections.unshift({ title: t("menu.suggestions"), items: recent.map((item) => this.toInsertItem(item)) });
+        }
 
         return sections;
     }
@@ -359,27 +390,6 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
         return true;
     }
 
-    /**
-     * "Close menu" — leaves the typed trigger in the note as literal text.
-     *
-     * Escape already does this, but only if you know it does. Offered only
-     * when a trigger character was actually typed: opened from the "+" handle
-     * there is no "/" sitting in the document to keep, so the row would close
-     * a menu and do nothing else.
-     */
-    private getDismissItems(): InsertItem[] {
-        if (this.options.replaceFrom === undefined) return [];
-        return [{
-            id: "close",
-            label: t("menu.closeMenu"),
-            icon: "x",
-            keywords: ["escape", "esc", "dismiss", "cancel", "text", "literal"],
-            // Neither inserts nor removes: everything typed stays exactly
-            // where it is, which is the whole point of the row.
-            action: () => undefined,
-        }];
-    }
-
     private renderSection(title: string, items: InsertItem[]): void {
         if (!this.listEl || items.length === 0) return;
         if (title) {
@@ -401,6 +411,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
         });
         setIcon(row.createSpan({ cls: "wk-nb-action-menu-icon" }), item.icon);
         row.createSpan({ cls: "wk-nb-action-menu-label", text: item.label });
+        if (item.hint) row.createSpan({ cls: "wk-nb-action-menu-shortcut", text: item.hint });
         if (item.page) {
             setIcon(row.createSpan({ cls: "wk-nb-action-menu-chevron" }), "chevron-right");
         }
@@ -409,6 +420,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
             this.activeIndex = Math.max(0, index);
             this.refreshActiveRows();
             this.syncFloatingSubmenuForItem(item);
+            if (!item.page && this.rootEl) this.preview.show(item.id, row, this.rootEl);
         });
         row.addEventListener("click", () => {
             this.activateItem(item);
@@ -457,6 +469,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
     }
 
     private closeFloatingSubmenu(): void {
+        this.preview.hide();
         this.submenuEl?.remove();
         this.submenuEl = null;
     }
@@ -480,11 +493,21 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
         rows[this.activeIndex]?.scrollIntoView({ block: "nearest" });
     }
 
+    private remember(id: string): void {
+        const { settings } = this.plugin;
+        const recent = [id, ...settings.insertRecent.filter((other) => other !== id)].slice(0, MAX_RECENT);
+        if (recent.join() === settings.insertRecent.join()) return;
+        settings.insertRecent = recent;
+        // Not saveSettings: that also rebuilds every editor's extensions.
+        void this.plugin.saveData(settings);
+    }
+
     private activateItem(item: InsertItem): void {
         if (item.page) {
             this.renderFloatingSubmenu(item.page);
             return;
         }
+        this.remember(item.id.startsWith("callout-") ? "callout" : item.id);
         const keepOpen = item.action?.();
         if (keepOpen !== true) this.close();
     }
@@ -657,6 +680,7 @@ class NotionBlockInsertMenu implements InsertMenuHandle {
             menuHeight: rect.height,
             viewportWidth: this.ownerWindow.innerWidth,
             viewportHeight: this.ownerWindow.innerHeight,
+            heightCap: INSERT_MENU_HEIGHT,
         });
 
         this.rootEl.setCssStyles({

@@ -10,12 +10,17 @@ Notion-like block editing for Obsidian's Live Preview.
 
 - **Hover handles** — a `+` and a drag handle follow the pointer down the gutter.
 - **Drag whole blocks** — grabbing any line takes the block, children included, and drops it at a depth you choose with horizontal position.
-- **Multi-block selection** — a drag across blocks paints whole blocks rather than a ragged text range.
+- **Block menu** - click `⠿` to turn a block, or every selected block, into another type, colour it, duplicate it or delete it.
+- **Multi-block selection** — a drag across blocks paints whole blocks rather than a ragged text range. Start the drag in the margin to draw a selection rectangle.
 - **Block-aware keys** — `Cmd+A` selects the block, then the note. `Backspace` at a block's start outdents, then drops the marker, then merges.
-- **Insert menu** — type `/` on an empty block or mid-line, or click the `+`.
+- **Insert menu** — type `/` on an empty block or mid-line, or click the `+` to add a line below the block and type to filter.
 - **Hide syntax markers** — optional: stops text shifting sideways as the caret enters `**bold**`.
 - **Notion-style code blocks**: the ``` markers stay hidden while you edit, with a searchable language picker and a copy button in the corner. Live Preview only.
 - **Notion-style headings**: the `#` markers stay hidden while you edit, and an empty heading shows its level in grey. Live Preview only.
+- **Notion's block menu**: searchable, with Turn into, Color, Duplicate, Move to another note, Copy link and Delete, plus Copy code and Language on a code block. Its shortcuts work while it is open.
+- **Suggestions, previews and hints**: the insert menu starts with the blocks you used last, a card shows what each block looks like, and an empty block says what it is for.
+- **Toggle lists**: a title with an arrow that hides or shows what is under it. In the file it is a callout, `> [!toggle]+ Title`, and the arrow changes the `+` or `-`, so a note opens as you left it. The same goes for any callout that folds.
+- **Notion-style quotes and callouts**: they keep their look while you edit them, and have one handle each. Live Preview only.
 - **Handle side** — the handle can sit on the left or the right of the text, and can be pinned so it never hides when the pointer moves away.
 - **Fold blocks** — a chevron on the handle folds a block to its first line, leaving an ellipsis you click to expand it again.
 - **Move blocks together** — selecting several blocks and dragging any one of their handles moves all of them together.

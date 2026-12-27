@@ -8,12 +8,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+import { blockPlaceholder,
 	isSlashTriggerPosition,
 	matchesQuery,
 	normaliseTrigger,
-	readSlashQuery,
-} from "./.build/slashTrigger.js";
+	readSlashQuery } from "./.build/slashTrigger.js";
 
 // ── when it opens ──────────────────────────────────────────────────────────
 
@@ -134,4 +133,16 @@ test("an unset trigger disables the menu rather than matching everything", () =>
 	assert.equal(normaliseTrigger(""), null);
 	assert.equal(normaliseTrigger("   "), null);
 	assert.equal(normaliseTrigger(undefined), null);
+});
+
+test("with no trigger, everything after the column is the query", () => {
+	// The + handle opens the menu on a line it just made, so there is no "/".
+	assert.equal(readSlashQuery("", 0, 0, ""), "");
+	assert.equal(readSlashQuery("head", 0, 4, ""), "head");
+	assert.equal(readSlashQuery("head", 2, 1, ""), null, "caret before the start");
+});
+
+test("only an empty block has a grey hint", () => {
+	const kinds = { "": "text", "- ": "list", "\t1. ": "list", "- [ ] ": "todo", "- a": null, "a": null, "-": null, "  ": null };
+	for (const [line, kind] of Object.entries(kinds)) assert.equal(blockPlaceholder(line), kind, JSON.stringify(line));
 });

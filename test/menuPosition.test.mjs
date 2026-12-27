@@ -200,3 +200,8 @@ test("a block menu with no room on the left never covers the block", () => {
 test("a block filling the window falls back to avoiding the handle", () => {
 	assert.equal(atBlock(50, 20, 890).top, 40);
 });
+
+test("a block menu can be taller than the default", () => {
+	const input = { anchorX: 400, anchorY: 120, avoidTop: 100, blockTop: 100, blockBottom: 200, menuWidth: 236, menuHeight: 450, ...VIEWPORT };
+	assert.equal(placeBlockMenu({ ...input, heightCap: 480 }).maxHeight, 480);
+});

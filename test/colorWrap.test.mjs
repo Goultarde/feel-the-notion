@@ -9,7 +9,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planColorWrap, splitMarkdownLine } from "./.build/colorWrap.js";
+import { Text } from "@codemirror/state";
+import { colorableLines, planColorWrap, splitMarkdownLine } from "./.build/colorWrap.js";
 
 const BLUE = "color: var(--color-blue);";
 const OPEN = `<span style="${BLUE}">`;
@@ -100,4 +101,17 @@ test("splitMarkdownLine separates marker, content and block id", () => {
 
 test("a plain line is all content", () => {
 	assert.deepEqual(splitMarkdownLine("plain"), { prefix: "", content: "plain", suffix: "" });
+});
+
+test("quote marks, a callout's type and the indent stay outside the tags", () => {
+	for (const prefix of ["> ", "> [!note] ", "> - ", "> - [ ] ", "\t- ", "  2. ", "> > "]) {
+		assert.equal(planColorWrap(`${prefix}hello`, "span", BLUE).text, `${prefix}${OPEN}hello</span>`);
+	}
+});
+
+test("only lines whose text can take a tag are coloured", () => {
+	const doc = Text.of([
+		"> [!note]", "> a", ">", "```", "code", "```", "| a |", "$$", "x", "$$", "---", "^id", "", "b", "$$y$$", "c",
+	]);
+	assert.deepEqual(colorableLines(doc, 1, doc.lines), [2, 14, 16]);
 });

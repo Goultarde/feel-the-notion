@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { EditorSelection, Text } from "@codemirror/state";
 import NotionBlock from "./main";
 import {
-    resolveDragRange,
+    resolveClickRange,
     allowedIndents,
     pickIndent,
     pickIndentAtColumn,
@@ -127,7 +127,8 @@ export class DragManager {
         // inside a multi-block selection has to carry every selected block,
         // and clearing first would throw away the only record of which those
         // were — the bug this ordering exists to prevent.
-        const range = resolveDragRange(
+        // A handle carries a whole quote or table, as its click selects it.
+        const range = resolveClickRange(
             doc,
             lineNo,
             this.plugin.settings.dragGranularity,

@@ -6,9 +6,11 @@ import {
 import { setIcon, Menu } from "obsidian";
 import NotionBlock from "./main";
 import { closeNotionBlockActionMenus, showNotionBlockActionMenu } from "./notionActionMenu";
-import { closeNotionBlockInsertMenus, showNotionBlockInsertMenu } from "./notionInsertMenu";
+import { closeNotionBlockInsertMenus } from "./notionInsertMenu";
 import { DragManager } from "./dragDrop";
-import { resolveClickRange } from "./dragRange";
+import { isBlank, LineSpan, markedRun, resolveClickRange } from "./dragRange";
+import { openInsertMenuEffect } from "./slashMenu";
+import { FenceSpan, findFenceSpans } from "./codeFence";
 import { FrameScheduler } from "./frameScheduler";
 import { t } from "./locale/helpers";
 import { handleOffsetX, isInsideHandleZone, lineOffsetInScroller } from "./handleZone";
@@ -63,6 +65,16 @@ interface Metrics {
     scrollLeft: number;
 }
 
+/** In Vim's normal mode, typing to filter the menu would run commands instead. */
+function enterVimInsertMode(view: EditorView): void {
+    const cm = (view as unknown as { cm?: { state?: { vim?: { insertMode?: boolean } } } }).cm;
+    if (!cm?.state?.vim || cm.state.vim.insertMode) return;
+    const adapter = (window as unknown as {
+        CodeMirrorAdapter?: { Vim?: { handleKey(cm: unknown, key: string, origin: string): void } };
+    }).CodeMirrorAdapter;
+    adapter?.Vim?.handleKey(cm, "i", "user");
+}
+
 export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromClass(class {
     handleEl: HTMLElement | null = null;
     addButton: HTMLElement | null = null;
@@ -106,6 +118,9 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
      * a walk's answer can only go stale when the text under it moves.
      */
     docGeneration = 0;
+
+    /** Fenced blocks, rescanned only when the document changed. */
+    fenceCache: { generation: number; spans: Map<number, FenceSpan> } | null = null;
 
     /**
      * What a fold on the hovered line would cover, and what that was measured
@@ -356,17 +371,51 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
             }
             e.stopPropagation();
             
-            const rect = this.addButton!.getBoundingClientRect();
-            const pos = { x: rect.left, y: rect.bottom };
-
-            // Just show the menu for the current line.
-            // insertBlock will handle creating a new line if the current one isn't empty.
-            closeNotionBlockActionMenus();
-            showNotionBlockInsertMenu(plugin, view, this.hoveredLine, pos, {
-                avoid: { top: rect.top, bottom: rect.bottom },
-            });
+            this.addBlockBelow(view, this.hoveredLine);
         };
 
+    }
+
+    /**
+     * The "+" button: an empty line under the block, with the insert menu open
+     * on it. An empty line is used as it is.
+     */
+    addBlockBelow(view: EditorView, lineNo: number) {
+        if (view.state.readOnly) return;
+        closeNotionBlockActionMenus();
+        closeNotionBlockInsertMenus();
+
+        const { doc } = view.state;
+        const isEmpty = isBlank(doc.line(lineNo).text);
+        const at = isEmpty ? doc.line(lineNo).to : resolveClickRange(doc, lineNo, "paragraph").to;
+        // Right under a table or a quote, a line would still belong to it.
+        const insert = isEmpty ? "" : /^\s*[|>]/.test(doc.line(lineNo).text) ? "\n\n" : "\n";
+        const pos = at + insert.length;
+        view.dispatch({
+            changes: { from: at, insert },
+            selection: { anchor: pos },
+            effects: openInsertMenuEffect.of(pos),
+            scrollIntoView: true,
+            userEvent: "input.block-add",
+        });
+        view.focus();
+        enterVimInsertMode(view);
+    }
+
+    /** The code block, quote, callout or table a line belongs to, if any. */
+    spanAt(view: EditorView, lineNo: number): LineSpan | undefined {
+        if (this.fenceCache?.generation !== this.docGeneration) {
+            this.fenceCache = { generation: this.docGeneration, spans: findFenceSpans(view.state.doc) };
+        }
+        const fence = this.fenceCache.spans.get(lineNo);
+        if (fence) return fence;
+        const { doc } = view.state;
+        return /^\s*[|>]/.test(doc.line(lineNo).text) ? markedRun(doc, lineNo) : undefined;
+    }
+
+    /** The line that carries the handle: such a block is one block, so its first. */
+    handleLine(view: EditorView, lineNo: number): number {
+        return this.spanAt(view, lineNo)?.firstLine ?? lineNo;
     }
 
     /** Drops cached geometry so the next read takes it afresh. */
@@ -490,17 +539,23 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
 
         try {
             const line = view.state.doc.line(this.hoveredLine);
+            const span = this.spanAt(view, this.hoveredLine);
+            // Such a block can be taller than what is rendered, and a position
+            // outside that has no coordinates.
+            const from = span ? Math.max(line.from, view.viewport.from) : line.from;
+            const to = span ? Math.min(view.state.doc.line(span.lastLine).to, view.viewport.to) : line.to;
 
             // ---- READS ----------------------------------------------------
             // Everything measured here happens before the first write below.
             // A write in the middle would force layout to be recomputed before
             // each remaining read could be answered.
-            const coords = view.coordsAtPos(line.from);
+            const coords = view.coordsAtPos(from);
             if (!coords) return false;
 
             // The end of the line, so a wrapped paragraph's band covers all of
-            // its visual rows rather than only the first.
-            const endCoords = view.coordsAtPos(line.to);
+            // its visual rows rather than only the first. For such a block, the
+            // end of the block.
+            const endCoords = view.coordsAtPos(to);
             const m = this.readMetrics(view);
             if (this.handleHeight === 0) {
                 this.handleHeight = this.handleEl.offsetHeight || 24;
@@ -513,8 +568,11 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
 
             // Centering logic:
             // Adjust to the vertical center of the first visual line
-            const lineHeight = coords.bottom - coords.top;
+            // A callout or a table is one tall widget: stay level with its top.
+            const lineHeight = Math.min(coords.bottom - coords.top, span ? 2 * view.defaultLineHeight : Infinity);
             top += (lineHeight - this.handleHeight) / 2;
+            // Scrolled into a tall block, its first line is out of sight.
+            if (span) top = Math.max(top, m.scrollTop);
 
             // Themes can center/pad .cm-line independently of .cm-content.
             // Use the line box rather than coords.left, which also includes list
@@ -528,7 +586,7 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
             // above, foldOffsetsCache, and FrameScheduler.
             let lineOffsetLeft = m.contentOffsetLeft;
             if (plugin.settings.handleSide === "left") {
-                const node = view.domAtPos(line.from).node;
+                const node = view.domAtPos(from).node;
                 const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
                 const lineElement = element?.closest(".cm-line");
                 if (lineElement && view.contentDOM.contains(lineElement)) {
@@ -645,7 +703,7 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
                     const pos = view.posAtCoords({ x: m.contentLeft + 5, y: clientY });
                     if (pos !== null) {
                         try {
-                            this.hoveredLine = view.state.doc.lineAt(pos).number;
+                            this.hoveredLine = this.handleLine(view, view.state.doc.lineAt(pos).number);
                         } catch {
                             /* position may be invalid during document changes */
                         }
@@ -685,7 +743,7 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
         if (pos === null) return;
 
         try {
-            const line = view.state.doc.lineAt(pos);
+            const lineNo = this.handleLine(view, view.state.doc.lineAt(pos).number);
             // Update when the line changed, OR when the handle is hidden even
             // though the pointer is over a valid line.
             //
@@ -695,8 +753,10 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
             // line with that same number left this guard satisfied and the
             // handle stayed hidden until the pointer crossed into a
             // differently-numbered line.
-            if (this.hoveredLine !== line.number || isHidden) {
-                this.hoveredLine = line.number;
+            // A missing band means the view scrolled, which moves the handle of a
+            // block that is only partly in sight.
+            if (this.hoveredLine !== lineNo || isHidden || this.hoveredBand === null) {
+                this.hoveredLine = lineNo;
                 // Unhide only on a confirmed reposition — see followCaret.
                 if (this.updatePosition(view)) {
                     this.handleEl.classList.remove("is-hidden");
@@ -746,7 +806,7 @@ export const blockHandlesExtension = (plugin: NotionBlock) => ViewPlugin.fromCla
         if (!this.handleEl) return;
         try {
             const line = view.state.doc.lineAt(view.state.selection.main.head);
-            this.hoveredLine = line.number;
+            this.hoveredLine = this.handleLine(view, line.number);
             // Unhide only once updatePosition confirms it wrote a transform.
             // Unhiding first would show the handle at the wrapper's default
             // top:0/left:0 whenever coordsAtPos can't resolve the line yet —

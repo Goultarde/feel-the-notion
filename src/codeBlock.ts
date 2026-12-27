@@ -80,7 +80,7 @@ export function skipMarker(doc: Text, from: number, to: number, isPointer: boole
 }
 
 export interface MarkerEdit {
-	change?: { from: number; to: number };
+	change?: { from: number; to: number; insert?: string };
 	anchor: number;
 }
 

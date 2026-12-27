@@ -25,6 +25,8 @@ export interface RegistryItem {
 	/** Locale key, resolved at render time. */
 	labelKey: string;
 	icon: string;
+	/** The markdown that makes the same block, shown in grey beside the label. */
+	hint?: string;
 	keywords?: string[];
 }
 
@@ -42,6 +44,7 @@ export interface ResolvedItem {
 	sectionKey: InsertSectionKey;
 	label: string;
 	icon: string;
+	hint?: string;
 	keywords: string[];
 	/** Set on custom rows only. Built-ins run an action keyed by id instead. */
 	commandId?: string;
@@ -63,25 +66,31 @@ export interface ResolvedSection {
  * conditional on menu state rather than on settings.
  */
 export const BUILTIN_ITEMS: readonly RegistryItem[] = [
-	{ id: "h1", sectionKey: "headings", labelKey: "menu.h1", icon: "heading-1", keywords: ["h1", "#1", "title"] },
-	{ id: "h2", sectionKey: "headings", labelKey: "menu.h2", icon: "heading-2", keywords: ["h2", "#2", "title"] },
-	{ id: "h3", sectionKey: "headings", labelKey: "menu.h3", icon: "heading-3", keywords: ["h3", "#3", "title"] },
-	{ id: "h4", sectionKey: "headings", labelKey: "menu.h4", icon: "heading-4", keywords: ["h4", "#4", "title"] },
-	{ id: "h5", sectionKey: "headings", labelKey: "menu.h5", icon: "heading-5", keywords: ["h5", "#5", "title"] },
+	{ id: "paragraph", sectionKey: "headings", labelKey: "menu.paragraph", icon: "text", keywords: ["text", "plain", "paragraph"] },
+	{ id: "h1", sectionKey: "headings", labelKey: "menu.h1", icon: "heading-1", hint: "#", keywords: ["h1", "#1", "title"] },
+	{ id: "h2", sectionKey: "headings", labelKey: "menu.h2", icon: "heading-2", hint: "##", keywords: ["h2", "#2", "title"] },
+	{ id: "h3", sectionKey: "headings", labelKey: "menu.h3", icon: "heading-3", hint: "###", keywords: ["h3", "#3", "title"] },
+	{ id: "h4", sectionKey: "headings", labelKey: "menu.h4", icon: "heading-4", hint: "####", keywords: ["h4", "#4", "title"] },
+	{ id: "h5", sectionKey: "headings", labelKey: "menu.h5", icon: "heading-5", hint: "#####", keywords: ["h5", "#5", "title"] },
+	{ id: "bullet", sectionKey: "headings", labelKey: "menu.bullet", icon: "list", hint: "-", keywords: ["bullet", "unordered", "ul"] },
+	{ id: "numbered", sectionKey: "headings", labelKey: "menu.numbered", icon: "list-ordered", hint: "1.", keywords: ["ordered", "ol", "1."] },
+	// "check list" with the space is in the keywords deliberately: the matcher
+	// tests the query as one substring, so a two-word query matches nothing
+	// unless a keyword contains the space too.
+	{ id: "todo", sectionKey: "headings", labelKey: "menu.todo", icon: "check-square", hint: "- [ ]", keywords: ["todo", "task", "checkbox", "checklist", "check list", "- [ ]"] },
+	{ id: "toggle", sectionKey: "headings", labelKey: "menu.toggle", icon: "list-collapse", keywords: ["collapse", "fold", "details", "dropdown", "depliant", "dépliant"] },
+	{ id: "blockquote", sectionKey: "headings", labelKey: "menu.blockquote", icon: "quote", hint: ">", keywords: ["blockquote", "citation"] },
 
-	// First under the headings, and deliberately so: it is the way out of a
+	// First under the basic blocks, and deliberately so: it is the way out of a
 	// table or code block that has taken the end of the note, so it has to be
 	// reachable without scrolling or typing a query.
 	{ id: "blank", sectionKey: "insert", labelKey: "menu.blankLine", icon: "corner-down-left", keywords: ["blank", "empty", "line", "new line", "space", "spacer", "break", "enter"] },
 
-	// "check list" with the space is in the keywords deliberately: the matcher
-	// tests the query as one substring, so a two-word query matches nothing
-	// unless a keyword contains the space too.
-	{ id: "todo", sectionKey: "insert", labelKey: "menu.todo", icon: "check-square", keywords: ["todo", "task", "checkbox", "checklist", "check list", "- [ ]"] },
-	{ id: "code", sectionKey: "insert", labelKey: "menu.code", icon: "code", keywords: ["```"] },
-	{ id: "math", sectionKey: "insert", labelKey: "menu.math", icon: "sigma", keywords: ["latex", "$$"] },
+	{ id: "code", sectionKey: "insert", labelKey: "menu.code", icon: "code", hint: "```", keywords: ["```"] },
+	{ id: "math", sectionKey: "insert", labelKey: "menu.math", icon: "sigma", hint: "$$", keywords: ["latex", "$$"] },
+	{ id: "mermaid", sectionKey: "insert", labelKey: "menu.mermaid", icon: "workflow", keywords: ["diagram", "flowchart", "graph"] },
 	{ id: "table", sectionKey: "insert", labelKey: "menu.table", icon: "table" },
-	{ id: "divider", sectionKey: "insert", labelKey: "menu.divider", icon: "minus", keywords: ["hr", "---", "rule", "separator", "line", "break"] },
+	{ id: "divider", sectionKey: "insert", labelKey: "menu.divider", icon: "minus", hint: "---", keywords: ["hr", "---", "rule", "separator", "line", "break"] },
 	{ id: "toc", sectionKey: "insert", labelKey: "menu.toc", icon: "list-ordered", keywords: ["toc", "contents", "outline", "headings", "index"] },
 	{ id: "callout", sectionKey: "insert", labelKey: "menu.callout", icon: "pencil", keywords: ["admonition"] },
 
@@ -132,6 +141,7 @@ export function resolveMenuItems(
 			sectionKey: item.sectionKey,
 			label: translate(item.labelKey),
 			icon: item.icon,
+			hint: item.hint,
 			keywords: item.keywords ?? [],
 		});
 	}

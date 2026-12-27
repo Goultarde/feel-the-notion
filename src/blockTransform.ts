@@ -2,6 +2,8 @@ import { dispatchBlockEdit } from "./history";
 import { EditorView } from "@codemirror/view";
 import { moment, Notice } from "obsidian";
 import NotionBlock from "./main";
+import { DragRange, indentString } from "./dragRange";
+import { pageParts, TOGGLE } from "./turnInto";
 import { t } from "./locale/helpers";
 import { InsertChange, planInsert } from "./insertPlan";
 import { toMarkdownLink } from "./attachmentLink";
@@ -28,17 +30,6 @@ const now = (): MomentLike => moment() as unknown as MomentLike;
 export interface RemoveRange {
     from: number;
     to: number;
-}
-
-export function detectBlockType(lineText: string): string {
-    if (/^#{1,6} /.test(lineText)) return "heading";
-    if (/^[-*+] \[[ x]\] /.test(lineText)) return "todo";
-    if (/^[-*+] /.test(lineText)) return "bullet";
-    if (/^\d+\. /.test(lineText)) return "numbered";
-    if (/^> \[!/.test(lineText)) return "callout";
-    if (/^> /.test(lineText)) return "blockquote";
-    if (/^%%/.test(lineText)) return "comment";
-    return "paragraph";
 }
 
 export function stripPrefix(lineText: string): string {
@@ -141,6 +132,48 @@ export async function insertNewPage(
     } catch {
         new Notice(t("notice.createPageFailed"));
     }
+}
+
+/**
+ * Turns a block into a note beside the current one, leaving a link to it.
+ *
+ * Unlike /page the new note is not opened: the block already has its content.
+ */
+export async function turnIntoPage(plugin: NotionBlock, view: EditorView, block: DragRange): Promise<void> {
+    const { doc } = view.state;
+    const active = plugin.app.workspace.getActiveFile();
+    const { title, body } = pageParts(doc, block.firstLine, block.lastLine);
+
+    try {
+        const path = availableNotePath(plugin, active?.parent?.path ?? "", title || t("page.untitled"));
+        const file = await plugin.app.vault.create(path, body);
+        // Typed into meanwhile: the positions are stale, so nothing is replaced.
+        if (view.state.doc !== doc) return;
+        const link = plugin.app.fileManager.generateMarkdownLink(file, active?.path ?? "");
+        const insert = indentString(doc.line(block.firstLine).text) + link;
+        dispatchBlockEdit(view, {
+            changes: { from: block.from, to: block.to, insert },
+            selection: { anchor: block.from + insert.length },
+            userEvent: "input.block-transform",
+        });
+    } catch {
+        new Notice(t("notice.createPageFailed"));
+    }
+}
+
+/** Removes a whole block, with the newline on one side so no blank line is left. */
+export function deleteBlock(view: EditorView, block: DragRange): void {
+    const { doc } = view.state;
+    const first = doc.line(block.firstLine);
+    const last = doc.line(block.lastLine);
+    const from = first.number === 1 ? first.from : first.from - 1;
+    const to = first.number === 1 && doc.lines > last.number ? last.to + 1 : last.to;
+    dispatchBlockEdit(view, {
+        changes: { from, to, insert: "" },
+        scrollIntoView: true,
+        userEvent: "delete.block",
+    });
+    view.focus();
 }
 
 /** First "Untitled", "Untitled 1", ... that no note is already using. */
@@ -341,7 +374,7 @@ export function insertBlock(
             case "h4": insertText = "#### "; break;
             case "h5": insertText = "##### "; break;
             case "todo": insertText = "- [ ] "; break;
-            case "toggle":
+            case "toggle": insertText = TOGGLE; break;
             case "bullet": insertText = "- "; break;
             case "numbered": insertText = "1. "; break;
             case "blockquote": insertText = "> "; break;
@@ -351,6 +384,7 @@ export function insertBlock(
             // table or fence is not cut in half. See blankLineAfter.
             case "blank": insertText = ""; break;
             case "code": insertText = "```\n\n```"; cursorOffset = 4; break;
+            case "mermaid": insertText = "```mermaid\n\n```"; cursorOffset = 11; break;
             case "math": insertText = "$$\n\n$$"; cursorOffset = 3; break;
             case "divider": insertText = "---\n"; break;
             
@@ -408,7 +442,9 @@ export function insertBlock(
     // above the insertion point decides whether that blank line already
     // exists; planInsert only ever sees the current line, so the check has to
     // happen here, where the full document is available.
-    const needsBlankLine = targetType === "table";
+    // A toggle written right under a quote would become part of it.
+    const isQuote = (n: number) => n > 0 && /^\s*>/.test(view.state.doc.line(n).text);
+    const needsBlankLine = targetType === "table" || (targetType === "toggle" && (isQuote(lineNo) || isQuote(lineNo - 1)));
     const previousLineHasContent = needsBlankLine && lineNo > 1 && view.state.doc.line(lineNo - 1).text.trim().length > 0;
 
     const plan = planInsert({

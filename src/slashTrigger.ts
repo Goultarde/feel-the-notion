@@ -47,7 +47,8 @@ function stripMarkers(text: string): string {
  * The text typed after the trigger, or null when the menu should close.
  *
  * Null means the caret has moved back to or before the trigger, or off the
- * line entirely — in both cases the query no longer exists.
+ * line entirely — in both cases the query no longer exists. The + handle opens
+ * the menu with no trigger: "" makes everything after the column the query.
  */
 export function readSlashQuery(
 	lineText: string,
@@ -55,8 +56,8 @@ export function readSlashQuery(
 	caretCol: number,
 	trigger: string
 ): string | null {
-	if (caretCol <= triggerCol) return null;
-	if (lineText[triggerCol] !== trigger) return null;
+	if (caretCol < triggerCol + trigger.length) return null;
+	if (!lineText.startsWith(trigger, triggerCol)) return null;
 	return lineText.slice(triggerCol + trigger.length, caretCol);
 }
 
@@ -77,4 +78,12 @@ export function normaliseTrigger(raw: string | undefined): string | null {
 	const trimmed = (raw ?? "").trim();
 	if (trimmed.length === 0) return null;
 	return Array.from(trimmed)[0] ?? null;
+}
+
+/** Which grey hint an empty block gets, or null when the line has content. */
+export function blockPlaceholder(line: string): "text" | "list" | "todo" | null {
+	if (line === "") return "text";
+	if (/^\s*[-*+] \[.\] $/.test(line)) return "todo";
+	if (/^\s*(?:[-*+]|\d+[.)]) $/.test(line)) return "list";
+	return null;
 }
