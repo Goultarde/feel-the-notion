@@ -794,7 +794,8 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
 /* ── Toggle lists and headings: callouts that fold, without its box ── */
 
 .callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) {
-    --callout-icon: lucide-chevron-down;
+    --callout-icon: lucide-play;
+    overflow: visible;
     padding: 0;
     border: none;
     background: none;
@@ -822,16 +823,78 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
     cursor: pointer;
 }
 
-.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-icon .svg-icon {
-    color: var(--text-normal);
+/* Notion's solid triangle: it points right when closed, down when open. */
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-icon svg,
+.ftn-fold-arrow.ftn-callout-icon svg {
+    padding: 2px;
+    border-radius: 2px;
+    color: var(--text-muted);
+    fill: currentColor;
+    transform: rotate(90deg);
 }
 
-.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]).is-collapsed > .callout-title > .callout-icon svg {
-    transform: rotate(-90deg);
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]).is-collapsed > .callout-title > .callout-icon svg,
+.ftn-fold-arrow.ftn-callout-icon.is-folded svg {
+    transform: none;
 }
 
-.ftn-fold-arrow.ftn-callout-icon {
-    color: var(--text-normal);
+/* Obsidian frames the block on hover, and would cut the button: with !important, hence ours. */
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-callout:has(> .markdown-rendered > .callout:is([data-callout="toggle"], [data-callout^="toggle-h"])) {
+    overflow: visible;
+    contain: none !important;
+    box-shadow: none;
+}
+
+/* The shadow widens the button without moving the title. */
+.callout:is([data-callout="toggle"], [data-callout^="toggle-h"]) > .callout-title > .callout-icon:hover svg,
+.ftn-fold-arrow.ftn-callout-icon:hover svg {
+    background: var(--background-modifier-hover);
+    box-shadow: 0 0 0 4px var(--background-modifier-hover);
+}
+
+/* Obsidian shows its fold arrows on hover only, Notion always. Not in code, which folds by indentation. */
+:is(.markdown-source-view.mod-cm6 .cm-line:is(.HyperMD-header, .HyperMD-list-line) .cm-fold-indicator .collapse-indicator, .markdown-rendered .heading-collapse-indicator, .markdown-rendered .list-collapse-indicator) {
+    opacity: 1;
+}
+
+/* Same triangle for Obsidian's own fold arrows. The margin keeps the room its 10px icon takes. */
+:is(.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator, .markdown-rendered .heading-collapse-indicator, .markdown-rendered .list-collapse-indicator) svg.svg-icon.right-triangle {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: -3px;
+    padding: 2px;
+    border-radius: 2px;
+    color: var(--text-muted);
+    fill: currentColor;
+    stroke-width: 2px;
+}
+
+/* Foldable callouts: the same triangle again, in place of the chevron. */
+.callout-fold svg.svg-icon,
+.ftn-callout-fold svg.svg-icon {
+    padding: 2px;
+    border-radius: 2px;
+    color: var(--text-muted);
+    fill: currentColor;
+}
+
+/* lucide-play, turned to point down: the arrow is rotated when folded. */
+.callout-fold svg path,
+.ftn-callout-fold svg path,
+:is(.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator, .markdown-rendered .heading-collapse-indicator, .markdown-rendered .list-collapse-indicator) svg.right-triangle path {
+    d: path("M19 5a2 2 0 0 1 1.728 3.008l-6.998 11.997a2 2 0 0 1-3.458 .003l-7-12A2 2 0 0 1 5 5z");
+}
+
+.callout-title:hover > .callout-fold svg.svg-icon,
+.ftn-callout-fold:hover svg.svg-icon {
+    background: var(--background-modifier-hover);
+    box-shadow: 0 0 0 2px var(--background-modifier-hover);
+}
+
+:is(.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator, .markdown-rendered .heading-collapse-indicator, .markdown-rendered .list-collapse-indicator):hover svg.right-triangle {
+    background: var(--background-modifier-hover);
+    box-shadow: 0 0 0 2px var(--background-modifier-hover);
 }
 
 .callout[data-callout="toggle-h1"] > .callout-title > .callout-title-inner {
@@ -924,4 +987,27 @@ body.ftn-bullet-depth .markdown-rendered ul > li.task-list-item { list-style-typ
 
 .ftn-block-preview-sample > * {
     margin-block: 0 !important;
+}
+
+/* ── Page blocks: a link to a note, alone on its line ── */
+
+.ftn-page-icon {
+    display: inline-flex;
+    margin-right: 6px;
+    color: var(--text-muted);
+    vertical-align: text-bottom;
+}
+
+.ftn-page-icon svg {
+    width: 1.2em;
+    height: 1.2em;
+}
+
+.markdown-source-view.mod-cm6 .ftn-page-link :is(.cm-hmd-internal-link, .cm-link),
+.markdown-source-view.mod-cm6 .ftn-page-link :is(.cm-hmd-internal-link, .cm-link) .cm-underline,
+.ftn-page-title.internal-link {
+    color: var(--text-normal);
+    font-weight: 500;
+    text-decoration-color: var(--background-modifier-border-hover);
+    text-underline-offset: 3px;
 }

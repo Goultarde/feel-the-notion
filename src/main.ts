@@ -8,6 +8,7 @@ import { marqueeSelectionExtension } from './marqueeSelection';
 import { codeBlockExtension } from './codeBlockToolbar';
 import { headingExtension } from './headingMarkers';
 import { quoteExtension } from './quoteBlocks';
+import { pageLinkExtension, renderPageLinks } from './pageLinkIcons';
 import { blockKeymapExtension } from './blockKeymap';
 import { slashMenuExtension } from './slashMenu';
 import { blockFoldExtension } from './blockFold';
@@ -34,6 +35,7 @@ export default class NotionBlock extends Plugin {
             codeBlockExtension(this),
             headingExtension(this),
             quoteExtension(this),
+            pageLinkExtension(this),
             blockKeymapExtension(this),
             slashMenuExtension(this),
             blockFoldExtension(),
@@ -41,6 +43,7 @@ export default class NotionBlock extends Plugin {
             dropParentTintField,
         ]);
         this.syncBulletClass();
+        this.registerMarkdownPostProcessor((el, ctx) => renderPageLinks(this, el, ctx));
 
         // The same menu the "+" handle and the trigger character open, exposed
         // as a command so it can be given a real hotkey under Settings →

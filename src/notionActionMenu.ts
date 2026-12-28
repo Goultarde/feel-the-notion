@@ -6,7 +6,7 @@ import { BlockPreview } from "./blockPreview";
 import { deleteBlock, turnIntoPage } from "./blockTransform";
 import { CodeBlock, codeBlockAt, findLanguage, matchLanguages } from "./codeBlock";
 import { copyCode, setCodeLanguage } from "./codeBlockToolbar";
-import { MoveBlockModal } from "./moveBlock";
+import { MoveBlockModal, PageInModal } from "./moveBlock";
 import { matchesQuery } from "./slashTrigger";
 import { blockType, commonType, isToggle, turnInto } from "./turnInto";
 import { placeBlockMenu, placeMenu, placeSubmenu } from "./menuPosition";
@@ -417,6 +417,7 @@ class NotionBlockActionMenu {
             ["h4", "menu.h4", "heading-4"],
             ["h5", "menu.h5", "heading-5"],
             ["page", "menu.page", "file-text"],
+            ["page-in", "menu.pageIn", "folder-input"],
             ["bullet", "menu.bullet", "list"],
             ["numbered", "menu.numbered", "list-ordered"],
             ["todo", "menu.todo", "check-square"],
@@ -434,7 +435,7 @@ class NotionBlockActionMenu {
         const type = blockType(doc, firstLine);
         const noPage = fromSelection || type === "code" || type === "table";
         return rows
-            .filter(([id]) => id !== "page" || !noPage)
+            .filter(([id]) => !id.startsWith("page") || !noPage)
             // A table can be put in something, but not become a line of text.
             .filter(([id]) => type !== "table" || fromSelection || id === "code" || id === "blockquote")
             .map(([id, label, icon]) => ({
@@ -442,7 +443,11 @@ class NotionBlockActionMenu {
                 label: t(label),
                 icon,
                 checked: id === current,
-                action: () => (id === "page" ? turnIntoPage(this.plugin, this.view, this.block()) : this.runTransform(id)),
+                action: () => {
+                    if (id === "page") return turnIntoPage(this.plugin, this.view, this.block());
+                    if (id === "page-in") return new PageInModal(this.plugin, this.view, this.block()).open();
+                    this.runTransform(id);
+                },
             }));
     }
 

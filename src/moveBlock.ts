@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
-import { FuzzySuggestModal, Notice, TFile } from "obsidian";
-import { deleteBlock } from "./blockTransform";
+import { FuzzySuggestModal, Notice, TFile, TFolder } from "obsidian";
+import { deleteBlock, turnIntoPage } from "./blockTransform";
 import { DragRange } from "./dragRange";
 import { t } from "./locale/helpers";
 import type NotionBlock from "./main";
@@ -51,5 +51,32 @@ export class MoveBlockModal extends FuzzySuggestModal<TFile> {
 		}
 		deleteBlock(this.view, this.block);
 		new Notice(t("notice.moved").replace("{note}", file.basename));
+	}
+}
+
+/** Notion's "Page in": the block becomes a page in the folder picked, linked here. */
+export class PageInModal extends FuzzySuggestModal<TFolder> {
+	constructor(
+		private readonly plugin: NotionBlock,
+		private readonly view: EditorView,
+		private readonly block: DragRange
+	) {
+		super(plugin.app);
+		this.setPlaceholder(t("page.in"));
+	}
+
+	getItems(): TFolder[] {
+		return this.app.vault
+			.getAllLoadedFiles()
+			.filter((file): file is TFolder => file instanceof TFolder)
+			.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	getItemText(folder: TFolder): string {
+		return folder.path;
+	}
+
+	onChooseItem(folder: TFolder): void {
+		void turnIntoPage(this.plugin, this.view, this.block, folder.path);
 	}
 }

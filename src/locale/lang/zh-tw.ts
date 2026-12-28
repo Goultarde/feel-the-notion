@@ -60,6 +60,7 @@ const zhTw: LocaleType = {
     "menu.divider": "分割線",
     "menu.toc": "目錄",
     "menu.page": "頁面",
+    "menu.pageIn": "頁面位於...",
 
     "menu.searchActions": "搜尋操作...",
     "menu.results": "結果",
@@ -181,6 +182,7 @@ const zhTw: LocaleType = {
     "notice.noHeadings": "此筆記沒有可列出的標題。",
     "command.openInsertMenu": "開啟區塊插入選單",
     "menu.closeMenu": "關閉選單",
+    "page.in": "在以下資料夾中建立頁面...",
     "page.untitled": "未命名",
     "toc.title": "目錄",
 

@@ -58,6 +58,7 @@ const en = {
     "menu.divider": "Divider",
     "menu.toc": "Table of contents",
     "menu.page": "Page",
+    "menu.pageIn": "Page in...",
 
     "menu.searchActions": "Search actions...",
     "menu.results": "Results",
@@ -179,6 +180,7 @@ const en = {
     "notice.noHeadings": "This note has no headings to list.",
     "command.openInsertMenu": "Open block insert menu",
     "menu.closeMenu": "Close menu",
+    "page.in": "Create the page in...",
     "page.untitled": "Untitled",
     "toc.title": "Table of contents",
 

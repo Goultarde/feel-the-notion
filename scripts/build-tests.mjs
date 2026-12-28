@@ -35,6 +35,7 @@ await esbuild.build({
 		"src/dragRange.ts",
 		"src/turnInto.ts",
 		"src/quote.ts",
+		"src/pageLink.ts",
 		"src/handleZone.ts",
 		"src/foldRange.ts",
 		"src/insertRegistry.ts",

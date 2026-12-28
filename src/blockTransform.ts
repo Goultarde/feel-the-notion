@@ -135,17 +135,18 @@ export async function insertNewPage(
 }
 
 /**
- * Turns a block into a note beside the current one, leaving a link to it.
+ * Turns a block into a note in `folder`, beside the current one by default,
+ * leaving a link to it.
  *
  * Unlike /page the new note is not opened: the block already has its content.
  */
-export async function turnIntoPage(plugin: NotionBlock, view: EditorView, block: DragRange): Promise<void> {
+export async function turnIntoPage(plugin: NotionBlock, view: EditorView, block: DragRange, folder?: string): Promise<void> {
     const { doc } = view.state;
     const active = plugin.app.workspace.getActiveFile();
     const { title, body } = pageParts(doc, block.firstLine, block.lastLine);
 
     try {
-        const path = availableNotePath(plugin, active?.parent?.path ?? "", title || t("page.untitled"));
+        const path = availableNotePath(plugin, folder ?? active?.parent?.path ?? "", title || t("page.untitled"));
         const file = await plugin.app.vault.create(path, body);
         // Typed into meanwhile: the positions are stale, so nothing is replaced.
         if (view.state.doc !== doc) return;

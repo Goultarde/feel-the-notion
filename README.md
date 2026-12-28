@@ -17,7 +17,8 @@ Notion-like block editing for Obsidian's Live Preview.
 - **Hide syntax markers** — optional: stops text shifting sideways as the caret enters `**bold**`.
 - **Notion-style code blocks**: the ``` markers stay hidden while you edit, with a searchable language picker and a copy button in the corner. Live Preview only.
 - **Notion-style headings**: the `#` markers stay hidden while you edit, and an empty heading shows its level in grey. Live Preview only.
-- **Notion's block menu**: searchable, with Turn into, Color, Duplicate, Move to another note, Copy link and Delete, plus Copy code and Language on a code block. Its shortcuts work while it is open.
+- **Page blocks**: a link to a note, alone on its line, shows as a page icon and its title.
+- **Notion's block menu**: searchable, with Turn into (including a page, in the folder you pick), Color, Duplicate, Move to another note, Copy link and Delete, plus Copy code and Language on a code block. Its shortcuts work while it is open.
 - **Suggestions, previews and hints**: the insert menu starts with the blocks you used last, a card shows what each block looks like, and an empty block says what it is for.
 - **Toggle lists and toggle headings**: a title with an arrow that hides or shows what is under it. In the file it is a callout, `> [!toggle]+ Title` (`toggle-h1` to `toggle-h4` for a heading, which the outline does not list), and the arrow changes the `+` or `-`, so a note opens as you left it. The same goes for any callout that folds.
 - **Notion-style quotes and callouts**: they keep their look while you edit them, and have one handle each. Live Preview only.

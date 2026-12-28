@@ -54,7 +54,7 @@ class FoldWidget extends WidgetType {
 		el.className = `ftn-fold-arrow ${this.cls}${this.isFolded ? " is-folded" : ""}`;
 		el.setAttribute("role", "button");
 		el.setAttribute("aria-label", t("handles.toggle"));
-		setIcon(el, "chevron-down");
+		setIcon(el, this.cls === "ftn-callout-icon" ? "play" : "chevron-down");
 		// Keeps the caret where it is.
 		el.addEventListener("mousedown", (event) => event.preventDefault());
 		el.addEventListener("click", (event) => {

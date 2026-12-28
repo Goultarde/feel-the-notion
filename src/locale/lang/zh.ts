@@ -60,6 +60,7 @@ const zh: LocaleType = {
     "menu.divider": "分割线",
     "menu.toc": "目录",
     "menu.page": "页面",
+    "menu.pageIn": "页面位于...",
 
     "menu.searchActions": "搜索操作...",
     "menu.results": "结果",
@@ -181,6 +182,7 @@ const zh: LocaleType = {
     "notice.noHeadings": "此笔记没有可列出的标题。",
     "command.openInsertMenu": "打开块插入菜单",
     "menu.closeMenu": "关闭菜单",
+    "page.in": "在以下文件夹中创建页面...",
     "page.untitled": "未命名",
     "toc.title": "目录",
 
